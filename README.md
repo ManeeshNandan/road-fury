@@ -1,4 +1,4 @@
-# Road Fury — Career (v2.0.0)
+# Road Fury — Career (v2.0.1)
 
 Original browser-based arcade motorcycle combat racer. No downloads, external dependencies, accounts, or server required.
 
@@ -25,5 +25,6 @@ Hold throttle. Match a rival's speed, move beside them, and strike toward their 
 - Starting balance: 750 credits. Your purchases, upgrades, race records, stage unlocks and selected bike are saved locally in browser storage.
 - Failed races award no credits. Qualification bonuses are one-time per route, but regular race rewards may be earned repeatedly.
 - Updated scenery, visible finish line, bike silhouettes and performance-based physics.
+- Centered rear chase camera follows the road tangent in both race and menu, with rear-view helmet artwork.
 
 This is a dependency-free canvas-based pseudo-3D **single-player** arcade game; career data is local to your browser, not a shared leaderboard or account. iOS may not support the browser fullscreen API. The game has original artwork and synthesized audio.

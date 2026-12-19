@@ -86,8 +86,17 @@ function poly(points,fill,stroke=null,line=1){g.beginPath();for(let i=0;i<points
 function ellipse(x,y,rx,ry,c){g.beginPath();g.ellipse(x,y,Math.max(.1,rx),Math.max(.1,ry),0,0,Math.PI*2);g.fillStyle=c;g.fill()}
 function seg(x1,y1,x2,y2,c,w){g.strokeStyle=c;g.lineWidth=w;g.lineCap='round';g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke()}
 function hash(n){let t=Math.sin(n*119.43+87.56)*43758.5453;return t-Math.floor(t)}
-let cameraZ=0,cameraX=0,horizon=0,focal=0;const HEIGHT=3.0;
-function point(x,y,z){const dz=Math.max(.15,z-cameraZ),k=focal/dz;return [W*.5+(x-cameraX)*k,horizon+(HEIGHT+roadHill(cameraZ)-y-roadHill(z))*k,k]}
+let cameraZ=0,cameraX=0,cameraSlope=0,horizon=0,focal=0;const HEIGHT=3.0,CHASE_DISTANCE=8;
+// Road-relative perspective aims down the local road tangent, not along a fixed world axis.
+// The rider is the optical target at all steering positions, including the menu preview.
+function setChaseCamera(z,laneX,shake=0){
+ cameraZ=z-CHASE_DISTANCE;
+ cameraSlope=(roadCenter(z+1)-roadCenter(z-1))/2;
+ cameraX=roadCenter(z)+laneX-cameraSlope*CHASE_DISTANCE;
+ horizon=H*(W/H<.8?.43:.39)+shake;
+ focal=H*(W/H<.8?.73:.92);
+}
+function point(x,y,z){const dz=Math.max(.15,z-cameraZ),k=focal/dz;return [W*.5+(x-cameraX-cameraSlope*dz)*k,horizon+(HEIGHT+roadHill(cameraZ)-y-roadHill(z))*k,k]}
 function roadPoint(z,offset=0,y=0){return point(roadCenter(z)+offset,y,z)}
 const themes={
  canyon:{sky:['#638991','#d3a786','#eec795','#d59d68'],mount:['#8d8f89','#ad8875','#bb8768'],sand:['#c29767','#c49b6d'],shoulder:['#b58351','#bb8b58'],rock:['#a96b4c','#d09264','#8f5746','#bc7f58'],road:['#353d40','#394244'],light:'#fff0b4'},
@@ -127,7 +136,13 @@ function bikeDraw(obj,player=false){const p=roadPoint(obj.z,obj.x),x=p[0],y=p[1]
  if(player){poly([[-.11,-1.18],[.02,-1.18],[-.03,-1.09],[.1,-1.09],[-.07,-.94],[-.02,-1.06],[-.13,-1.06]],'#faad55')}
  const strikeDir=player&&state.attack>0?state.attackDir:0;
  for(const d of [-1,1]){const hit=strikeDir===d;seg(d*.25,-1.35,d*(hit?.86:.47),hit?-1.29:-1.1,player?'#ded5c1':'#26333a',.16);seg(d*(hit?.86:.47),hit?-1.29:-1.1,d*(hit?1.03:.36),hit?-1.29:-1,'#1a2329',.13)}
- ellipse(0,-1.65,.235,.26,'#18232a');ellipse(0,-1.69,.203,.215,col);poly([[-.2,-1.72],[-.12,-1.87],[.12,-1.87],[.21,-1.7],[.11,-1.65],[-.13,-1.66]],player?'#f4e7cf':col);poly([[-.21,-1.69],[.21,-1.69],[.16,-1.58],[-.16,-1.58]],'#202a32');poly([[-.16,-1.7],[.15,-1.7],[.12,-1.67],[-.13,-1.67]],'#87b8c2');
+ // Rear shell, crown stripe and exhaust vent; no front-facing visor in chase view.
+ ellipse(0,-1.65,.235,.26,'#18232a');ellipse(0,-1.67,.207,.223,col);
+ poly([[-.185,-1.76],[-.11,-1.88],[-.038,-1.884],[-.04,-1.48],[-.12,-1.49],[-.18,-1.57]],player?'#f4e7cf':col);
+ poly([[.185,-1.76],[.11,-1.88],[.038,-1.884],[.04,-1.48],[.12,-1.49],[.18,-1.57]],player?'#f4e7cf':col);
+ poly([[-.036,-1.88],[.036,-1.88],[.05,-1.49],[-.05,-1.49]],player?'#e69a44':'#263a42');
+ poly([[-.13,-1.58],[.13,-1.58],[.1,-1.51],[-.1,-1.51]],'#202a32');
+ seg(-.105,-1.57,.105,-1.57,'#78868a',.018);seg(-.05,-1.8,.05,-1.8,'#fff1c9',.017);
  if(obj.type==='police'){ellipse(-.26,-.86,.1,.07,Math.sin(worldTime*15)>0?'#f7494e':'#6d4242');ellipse(.26,-.86,.1,.07,Math.sin(worldTime*15)<0?'#46b4ff':'#3a6983')}
  if(player&&input('nitro')&&input('gas')&&state.nitro>0&&state.speed>28&&mode==='race'){poly([[-.33,-.35],[-.23,-.35],[-.28,.3+Math.random()*.2]],'#73eaff');poly([[.23,-.35],[.33,-.35],[.28,.3+Math.random()*.2]],'#73eaff')}
  g.restore();
@@ -135,11 +150,11 @@ function bikeDraw(obj,player=false){const p=roadPoint(obj.z,obj.x),x=p[0],y=p[1]
 }
 function carDraw(obj){const p=roadPoint(obj.z,obj.x),x=p[0],y=p[1],k=p[2],w=obj.width*.5;if(x<-k*2||x>W+k*2)return;g.save();g.translate(x,y);g.scale(k,k);ellipse(0,.01,w*1.14,.17,'#151c2266');
  for(const d of [-1,1])ellipse(d*w*.8,-.26,.17,.28,'#172127');poly([[-w,-.71],[-w*.7,-.86],[w*.7,-.86],[w,-.71],[w,-.28],[-w,-.28]],obj.color,'#172129',.025);poly([[-w*.79,-.79],[-w*.55,-1.33],[w*.54,-1.33],[w*.79,-.79]],obj.color,'#29383a',.025);poly([[-w*.59,-.86],[-w*.42,-1.26],[w*.42,-1.26],[w*.6,-.86]],'#283d46');poly([[-w*.56,-.91],[-w*.41,-1.24],[-w*.23,-1.24],[-w*.43,-.91]],'#8ba0a3');poly([[-w,-.46],[w,-.46],[w,-.29],[-w,-.29]],'#2c3436');for(const d of [-1,1])poly([[d*w*.9,-.65],[d*w*.59,-.65],[d*w*.59,-.49],[d*w*.9,-.49]],obj.speed<0?'#fff0ba':'#f95b48');poly([[-.18,-.44],[.18,-.44],[.18,-.32],[-.18,-.32]],'#dfd6af');g.restore()}
-function render(){const s=state,menu=isMenu();cameraZ=menu?worldTime*13:s.z;let shake=s.shake>0?Math.sin(worldTime*105)*s.shake*.32:0;horizon=H*(W/H<.8?.43:.39);focal=H*(W/H<.8?.73:.92);cameraX=roadCenter(cameraZ+8)+(menu?2.45-W*.22*8/focal:s.x-clamp(s.vx*.12,-.5,.5))+shake;sky();sceneRoad();if(!menu)finishLine();
+function render(){const s=state,menu=isMenu(),playerZ=(menu?worldTime*13:s.z)+CHASE_DISTANCE,playerX=menu?2.45:s.x;let shake=!menu&&s.shake>0?Math.sin(worldTime*105)*s.shake*8:0;setChaseCamera(playerZ,playerX,shake);sky();sceneRoad();if(!menu)finishLine();
  const drawables=[];for(let i=Math.floor(cameraZ/13);i<Math.floor((cameraZ+360)/13);i++){let z=i*13;if(z-cameraZ<3)continue;for(const side of [-1,1]){if(hash(i+side*30)>.37)drawables.push({z,draw:()=>mountainProp(z,side,i+side*400)});if(hash(i+side*14)>.46)drawables.push({z:z+1,draw:()=>cactus(z+1,side,i+side*120)});if(i%2===0)drawables.push({z:z+2,draw:()=>post(z+2,side)})}}
  let objects=menu?[{type:'rival',x:2.8,z:cameraZ+20,color:'#cf7958',health:100,phase:1,name:'DUST'},{type:'rival',x:-1.3,z:cameraZ+36,color:'#7eacbd',health:100,phase:3,name:'VEX'},{type:'car',x:-4,z:cameraZ+63,color:'#a8a59a',speed:-80,width:1.8}]:[...s.rivals,...s.cars,...(s.police?[s.police]:[])];
  for(const obj of objects){if(obj.z-cameraZ>3&&obj.z-cameraZ<340)drawables.push({z:obj.z,draw:()=>obj.type==='car'?carDraw(obj):bikeDraw(obj)})}
- const player={x:menu?2.45:s.x,z:cameraZ+8,color:(mode==='garage'?RF.bike(garageBike):menu?RF.bike():s.machine).color,model:(mode==='garage'?RF.bike(garageBike):menu?RF.bike():s.machine).style,health:s.hp};drawables.push({z:player.z,draw:()=>bikeDraw(player,true)});drawables.sort((a,b)=>b.z-a.z).forEach(o=>o.draw());
+ const player={x:playerX,z:playerZ,color:(mode==='garage'?RF.bike(garageBike):menu?RF.bike():s.machine).color,model:(mode==='garage'?RF.bike(garageBike):menu?RF.bike():s.machine).style,health:s.hp};drawables.push({z:player.z,draw:()=>bikeDraw(player,true)});drawables.sort((a,b)=>b.z-a.z).forEach(o=>o.draw());
  if(s.flash>0&&!menu){g.fillStyle='rgba(255,63,35,'+(s.flash*.45)+')';g.fillRect(0,0,W,H)}
  if(!menu&&s.pulse>0){const grad=g.createRadialGradient(W/2,H/2,0,W/2,H/2,W*.65);grad.addColorStop(0,'#fff0');grad.addColorStop(1,'#ffbd6b55');g.fillStyle=grad;g.fillRect(0,0,W,H)}
  if(!menu&&s.speed>205){for(let i=0;i<16;i++){let x=hash(i+Math.floor(worldTime*35))*W,y=H*.55+hash(i+44)*H*.45;seg(x,y,x+(x-W*.5)*.08,y+H*.06,'#f9e7bb55',1.2)}}

@@ -30,4 +30,18 @@ const bonus=run("RF.complete({routeId:'copper',rank:3,time:125,takedowns:0,condi
 run("home();render();start();state.z=state.route.length-35;render()");assert.equal(run('state.route.theme'),'night');
 const finalCash=run('RF.profile.cash');run=boot();assert.equal(run('RF.profile.cash'),finalCash);assert.equal(run('RF.profile.bike'),'viper');assert.equal(run('RF.profile.route'),'nightfall');
 assert.equal(run("RF.levels('drifter').engine"),1);assert.equal(run('RF.profile.unlocked'),2);
+// Camera follows the road and remains directly behind the rider across the three routes.
+run("home();render()");
+assert(run("Math.abs(roadPoint(cameraZ+CHASE_DISTANCE,2.45)[0]-W/2)<1e-7"));
+run("start(); state.countdown=0");
+for(const z of [0,85,200,720,1440,2500,4200]){
+ for(const x of [-5,0,4.7]){
+  run("state.z="+z+";state.x="+x+";state.vx=3;render()");
+  assert(run("Math.abs(roadPoint(state.z+CHASE_DISTANCE,state.x)[0]-W/2)<1e-7"));
+  assert(run("Math.abs(cameraSlope-(roadCenter(state.z+CHASE_DISTANCE+1)-roadCenter(state.z+CHASE_DISTANCE-1))/2)<1e-7"));
+ }
+}
+run("W=390;H=844;render()");
+assert(run("Math.abs(roadPoint(state.z+CHASE_DISTANCE,state.x)[0]-W/2)<1e-7"));
+console.log('PASS: centered rear camera on road curves, lane changes, and narrow viewports.');
 console.log('PASS: garage, purchases, upgrades, affordability, race physics, combat, pursuit, pause, rewards, qualification, one-time bonus, three routes, DNF, persistence and render calls.');
