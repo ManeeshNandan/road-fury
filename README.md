@@ -1,4 +1,4 @@
-# Road Fury — Combat & Career (v3.0.0)
+# Road Fury — Combat & Career (v3.1.0)
 
 Original browser-based arcade motorcycle combat racer. No downloads, external dependencies, accounts, or server required.
 
@@ -16,6 +16,13 @@ Open `index.html` in a browser, or serve the repository using any static server.
 | Pause | Escape | Pause |
 
 Hold throttle. Match a rival's speed, move beside them, and strike toward their side. Watch oncoming traffic and damage. Boost consumes nitro, which gradually refills. High speed and strikes build police heat.
+
+## Version 3.1 — Automatic recovery
+
+- After three seconds without new damage, the rider heals at 8 percentage points per second and the bike repairs at 6 percentage points per second, up to 100%.
+- Healing and repair require no consumables or input; they work while racing or stopped. New damage, including shoulder wear, restarts the delay. Recovery does not advance during countdowns, pauses or crash animations.
+- The HUD shows the recovery countdown and active healing/repair, and the finish report shows restored points.
+- Critical damage reaching 0% still ends the race; recovery does not provide invincibility. Existing career saves remain compatible.
 
 ## Version 3 — Combat and rivals
 

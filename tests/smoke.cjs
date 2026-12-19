@@ -89,3 +89,27 @@ const cr=run("RF.complete({routeId:'redline',rank:3,time:87,takedowns:1,conditio
 run=boot();assert.equal(run('RF.profile.bestCombo'),6);assert.equal(run('RF.profile.bike'),'viper');
 const save=JSON.parse(storage.get('roadFuryCareerV2'));delete save.bestCombo;storage.set('roadFuryCareerV2',JSON.stringify(save));run=boot();assert.equal(run('RF.profile.bestCombo'),0);assert.equal(run('RF.profile.bike'),'viper');assert.equal(run('RF.profile.unlocked'),2);
 console.log('PASS: punch/kick reach, distinct damage and cooldowns, combos, recovery, technique switch, traffic-aware rival lanes, telegraphed strikes, rewards and V2 save migration.');
+
+// V3.1 automatic healing/repair: no actor randomness, deterministic simulation time.
+run("home();start();state.countdown=0;state.cars=[];state.rivals=[];state.police=null;state.x=0;hurt(10,20,.8,'RECOVERY TEST');let hpAfter=state.hp,bikeAfter=state.bike;hud()");
+assert.equal(run("$('autoRecovery').textContent"),'AUTO HEAL IN 3s');
+run("for(let i=0;i<116;i++)update(.025)");
+assert(run('state.hp===hpAfter&&state.bike===bikeAfter&&!state.healing&&!state.repairing'));
+run("for(let i=0;i<44;i++)update(.025);hud()");
+assert(run('Math.abs(state.hp-hpAfter-8)<1e-6&&Math.abs(state.bike-bikeAfter-6)<1e-6'));
+assert.equal(run("$('autoRecovery').textContent"),'HEALING + REPAIRING');
+run("state.collision=0;hurt(5,5,.9,'NEW DAMAGE');let hpAgain=state.hp,bikeAgain=state.bike;update(.025);hud()");
+assert(run('state.hp===hpAgain&&state.bike===bikeAgain&&!state.healing&&!state.repairing'));
+assert.equal(run("$('autoRecovery').textContent"),'AUTO HEAL IN 3s');
+run("togglePause();let pausedTime=state.time;frame(last+250);frame(last+250)");
+assert(run('state.time===pausedTime&&state.hp===hpAgain&&state.bike===bikeAgain'));
+run("togglePause();for(let i=0;i<500;i++)update(.025);hud()");
+assert(run('state.hp===100&&state.bike===100&&state.healedHP>0&&state.repairedBike>0'));
+assert.equal(run("$('autoRecovery').textContent"),'');
+run("state.x=6.2;state.speed=100;keys.gas=true;update(.025);clearInput();hud()");
+assert(run('state.bike<100&&state.lastDamage===state.time&&!state.repairing'));
+run("state.x=0;state.collision=0;state.hp=5;hurt(30,0,.25,'FATAL');update(.025)");
+assert(run("mode==='result'&&state.hp===0"));
+run("start();let assertReset=state.hp===100&&state.bike===100&&state.healedHP===0&&state.repairedBike===0&&state.lastDamage===-Infinity");
+assert(run('assertReset'));
+console.log('PASS: delayed healing and repair, exact rates, damage reset, pause, 100% caps, soft shoulder damage, fatal damage, and fresh-race reset.');

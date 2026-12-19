@@ -92,10 +92,12 @@ const RIVAL_PROFILES=[
 ];
 function makeRival(i,route){const profile=RIVAL_PROFILES[i];return {type:'rival',x:i%2?3.7:.7,z:16+i*9,speed:0,target:lerp(route.rivalMin,route.rivalMax,profile.pace)+rand(-3,3),color:colors[i],name:profile.name,profile,health:100,phase:rand(0,7),hit:0,targetX:profile.lane,aiTimer:0,windup:0,swing:0,attackDir:0,attackWait:rand(.5,2)}}
 function traffic(z){let lane=Math.floor(rand(0,4));return {type:'car',x:lanes[lane],z,speed:lane<2?-rand(58,102):rand(64,109),color:choose(['#d1d4ca','#607481','#a35842','#795f4d','#426e85','#9d9c83']),width:rand(1.65,2.05)}}
-function newState(){const route=RF.route(),machine=RF.stats();return {route,machine,z:0,x:2.4,vx:0,speed:0,hp:100,bike:100,nitro:100,heat:0,time:0,countdown:3,rank:8,takedowns:0,collision:0,attack:0,attackDir:0,attackCooldown:0,attackType:'punch',technique:'punch',hits:0,combo:0,comboTimer:0,bestCombo:0,crashTimer:0,crashDuration:1.45,crashDir:1,crashes:0,pulse:0,flash:0,shake:0,notice:'',noticeTime:0,enemyTimer:0,police:null,rivals:Array.from({length:7},(_,i)=>makeRival(i,route)),cars:Array.from({length:route.traffic},(_,i)=>traffic(140+i*51)),particles:[]}}
+// Recover gradually after three seconds without taking any fresh damage.
+const RECOVERY={delay:3,riderRate:8,bikeRate:6};
+function newState(){const route=RF.route(),machine=RF.stats();return {route,machine,z:0,x:2.4,vx:0,speed:0,hp:100,bike:100,lastDamage:-Infinity,healing:false,repairing:false,healedHP:0,repairedBike:0,nitro:100,heat:0,time:0,countdown:3,rank:8,takedowns:0,collision:0,attack:0,attackDir:0,attackCooldown:0,attackType:'punch',technique:'punch',hits:0,combo:0,comboTimer:0,bestCombo:0,crashTimer:0,crashDuration:1.45,crashDir:1,crashes:0,pulse:0,flash:0,shake:0,notice:'',noticeTime:0,enemyTimer:0,police:null,rivals:Array.from({length:7},(_,i)=>makeRival(i,route)),cars:Array.from({length:route.traffic},(_,i)=>traffic(140+i*51)),particles:[]}}
 state=newState();
 function section(name){gameRoot.classList.toggle('playing',mode==='race');$('pause').disabled=!['race','paused'].includes(mode);['menu','results','paused','garage','career'].forEach(n=>$(n).classList.toggle('hidden',n!==name));$('hud').classList.toggle('hidden',isMenu());$('touch').classList.toggle('hidden',mode!=='race');$('wallet').classList.toggle('hidden',mode==='race'||mode==='paused');refreshMenu()}
-function start(){clearInput();state=newState();mode='race';section('');updateTechnique();audioInit();$('hudRoute').textContent=state.route.name.toUpperCase();flash(state.route.name.toUpperCase(),1.3)}
+function start(){clearInput();state=newState();mode='race';section('');updateTechnique();audioInit();$('hudRoute').textContent=state.route.name.toUpperCase();flash(state.route.name.toUpperCase(),1.3);hud()}
 function home(){clearInput();state=newState();mode='menu';section('menu')}
 function togglePause(){if(mode==='garage'||mode==='career'){home();return}if(mode==='race'){mode='paused';clearInput();section('paused')}else if(mode==='paused'){mode='race';section('');audioInit()}}
 $('start').onclick=start;$('retry').onclick=start;$('home').onclick=home;$('quit').onclick=home;$('pause').onclick=togglePause;$('resume').onclick=togglePause;
@@ -108,6 +110,7 @@ function finish(failed=false){if(mode!=='race')return;mode='result';clearInput()
  $('resultTitle').textContent=failed?'RIDE OVER':state.rank===1?'RACE WINNER':'RACE FINISHED';$('resultBody').textContent=failed?'Your rider or bike took too much damage. Try another run.':state.rank===1?'First across the finish line.':'You made it through '+state.route.name+'.';
  $('resultRank').textContent=state.rank+' / 8';$('resultTime').textContent=state.time.toFixed(1)+' s';$('resultHits').textContent=state.takedowns;
  $('combatReport').textContent=state.hits+' successful strikes · Best combo ×'+state.bestCombo+' · '+state.crashes+' crashes';
+ $('recoveryReport').textContent=state.healedHP>0||state.repairedBike>0?'Auto recovery: +'+Math.round(state.healedHP)+' rider / +'+Math.round(state.repairedBike)+' bike points':'';
  $('resultReward').textContent='+ '+reward.total.toLocaleString()+' CR';
  $('rewardBreakdown').textContent=failed?'No race rewards for a DNF.':'Prize '+reward.prize+' · Combat '+reward.combat+' · Condition '+reward.condition+(reward.bonus?' · Qualification '+reward.bonus:'')+(reward.combo?' · Combo '+reward.combo:'');
  $('rewardUnlock').textContent=reward.unlocked?'NEW ROUTE UNLOCKED — open Career to race it.':reward.qualified?'Route qualified.':failed?'':'Finish in the top '+state.route.qualify+' to qualify.';
@@ -116,8 +119,21 @@ function finish(failed=false){if(mode!=='race')return;mode='result';clearInput()
 function burst(x,z,count=12,color='#ffd48b'){
  const s=state;for(let i=0;i<count&&s.particles.length<80;i++)s.particles.push({x,z,y:rand(.4,1.3),vx:rand(-3,3),vz:rand(-3,3),vy:rand(1,4),life:rand(.2,.5),color});
 }
+function registerDamage(s){s.lastDamage=s.time;s.healing=false;s.repairing=false}
+function recoverVitals(s,dt){
+ s.healing=false;s.repairing=false;
+ if(s.crashTimer>0||s.hp<=0||s.bike<=0)return;
+ // Credit only the part of this simulation step after the damage-free delay.
+ const eligible=clamp(s.time-s.lastDamage-RECOVERY.delay,0,dt);
+ if(eligible<=0)return;
+ const hpBefore=s.hp,bikeBefore=s.bike;
+ s.hp=Math.min(100,s.hp+RECOVERY.riderRate*eligible);
+ s.bike=Math.min(100,s.bike+RECOVERY.bikeRate*eligible);
+ s.healedHP+=s.hp-hpBefore;s.repairedBike+=s.bike-bikeBefore;
+ s.healing=s.hp>hpBefore;s.repairing=s.bike>bikeBefore;
+}
 function hurt(h,b,slow,notice){
- const s=state;if(s.collision>0||s.crashTimer>0)return;
+ const s=state;if(s.collision>0||s.crashTimer>0)return;registerDamage(s);
  s.hp=clamp(s.hp-h/Math.sqrt(s.machine.armor),0,100);s.bike=clamp(s.bike-b/s.machine.armor,0,100);s.speed*=slow;s.collision=.72;s.shake=.33;s.flash=.35;s.combo=0;s.comboTimer=0;flash(notice);beep(75,.25);burst(s.x,s.z+8);
  if(h>=22||b>=30){s.crashTimer=s.crashDuration;s.crashDir=s.vx<-.1?-1:s.vx>.1?1:(s.x<0?-1:1);s.crashes++;s.vx=0;s.attack=0;s.attackCooldown=0;s.speed=Math.min(s.speed,45);flash('CRASH — RECOVERING',s.crashDuration);burst(s.x,s.z+8,16,'#ffc5a0')}
 }
@@ -169,7 +185,7 @@ function update(dt){const s=state;
  if(boosting)s.nitro-=24*dt;else s.nitro+=2.5*dt;s.nitro=clamp(s.nitro,0,100);s.speed=clamp(s.speed,0,s.machine.speed+48);if(s.speed>max)s.speed=Math.max(max,s.speed-80*dt);
  let steer=recovering?0:(input('right')?1:0)-(input('left')?1:0);let desired=steer*(1.4+3.8*s.speed/200)*s.machine.handling;
  s.vx=lerp(s.vx,desired,Math.min(1,dt*8));s.x=clamp(s.x+s.vx*dt,-6.7,6.7);
- if(Math.abs(s.x)>5.4){s.speed=Math.max(0,s.speed-49*dt);if(s.speed>40){s.bike=clamp(s.bike-2.8*dt,0,100);flash('SOFT SHOULDER',.25)}}
+ if(Math.abs(s.x)>5.4){s.speed=Math.max(0,s.speed-49*dt);if(s.speed>40){s.bike=clamp(s.bike-2.8*dt,0,100);registerDamage(s);flash('SOFT SHOULDER',.25)}}
  s.z+=s.speed/3.6*dt;
  if(!recovering){if(input('punchL'))strike(-1,'punch');else if(input('punchR'))strike(1,'punch');else if(input('kickL'))strike(-1,'kick');else if(input('kickR'))strike(1,'kick');else if(input('hitL'))strike(-1,s.technique);else if(input('hitR'))strike(1,s.technique)}
  let police=s.police;
@@ -179,9 +195,15 @@ function update(dt){const s=state;
  if(s.heat>=48&&!police){s.police=police={type:'police',x:3,z:s.z-13,speed:s.speed+12,target:198,color:'#41658a',health:100,hit:0};flash('POLICE PURSUIT!',2.5);beep(390,.35)}
  if(police){police.hit=Math.max(0,police.hit-dt);police.speed=lerp(police.speed,police.health>0?clamp((s.z+8-police.z)*4+s.speed,60,211):15,dt*1.5);police.z+=police.speed/3.6*dt;police.x=lerp(police.x,clamp(s.x+.95,-4.7,4.7),dt*.9);if(police.health>0&&Math.abs(police.z-s.z-8)<3&&Math.abs(police.x-s.x)<1.3&&Math.random()<dt*.8)hurt(8,4,.91,'POLICE RAM');if(police.health===0||police.z<s.z-85||s.heat<13){s.police=null;s.heat=12;flash('PURSUIT LOST')}}
  s.rank=1+s.rivals.filter(r=>r.health>0&&r.z>s.z+8).length;
- if(s.hp<=0||s.bike<=0)finish(true);else if(s.z+8>=s.route.length)finish();
+ if(s.hp<=0||s.bike<=0){finish(true);return}
+ recoverVitals(s,dt);
+ if(s.z+8>=s.route.length)finish();
 }
 function hud(){const s=state;$('rank').textContent=s.rank;$('distance').textContent=(Math.max(0,s.route.length-s.z-8)/1000).toFixed(2)+' KM LEFT';$('progress').style.width=clamp((s.z+8)/s.route.length*100,0,100)+'%';$('speed').textContent=Math.round(s.speed);$('speedbar').style.width=s.speed/(s.machine.speed+48)*100+'%';for(const [id,n] of [['hp',s.hp],['bike',s.bike],['nitro',s.nitro]]){$(id).style.width=n+'%';$(id+'Text').textContent=Math.round(n)+'%'}$('heat').textContent=s.police?'⚠ POLICE PURSUIT':s.heat>28?'HEAT '+Math.round(s.heat)+'%':'';$('countdown').textContent=s.countdown>0?Math.ceil(s.countdown):'';$('status').textContent=s.noticeTime>0?s.notice:s.countdown>0?'GET READY':s.route.name.toUpperCase();
+ const damaged=s.hp<100||s.bike<100,wait=Math.max(0,RECOVERY.delay-(s.time-s.lastDamage));
+ $('autoRecovery').textContent=!damaged||s.countdown>0?'':s.crashTimer>0?'RECOVERING FROM CRASH':wait>0?'AUTO HEAL IN '+Math.ceil(wait)+'s':s.healing&&s.repairing?'HEALING + REPAIRING':s.healing?'RIDER HEALING':s.repairing?'BIKE REPAIRING':'AUTO RECOVERY';
+ $('autoRecovery').classList.toggle('active',s.healing||s.repairing);
+ $('hp').classList.toggle('regenerating',s.healing);$('bike').classList.toggle('regenerating',s.repairing);
  $('combatIndicator').classList.toggle('hidden',s.countdown>0);const move=MOVES[s.attackCooldown>0?s.attackType:s.technique],ready=clamp(1-s.attackCooldown/move.cooldown,0,1);
  $('combatReady').textContent=s.crashTimer>0?'RECOVERING':s.attackCooldown>0?s.attackType.toUpperCase()+' COOLDOWN':attackTarget(-1,s.technique)?'TARGET LEFT':attackTarget(1,s.technique)?'TARGET RIGHT':s.technique.toUpperCase()+' READY';
  $('combatIndicator').classList.toggle('target',s.crashTimer===0&&s.attackCooldown===0&&!!(attackTarget(-1,s.technique)||attackTarget(1,s.technique)));$('combatIndicator').classList.toggle('cooling',s.crashTimer>0||s.attackCooldown>0);
