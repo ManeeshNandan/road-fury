@@ -1,4 +1,4 @@
-# Road Fury — Career (v2.0.2)
+# Road Fury — Combat & Career (v3.0.0)
 
 Original browser-based arcade motorcycle combat racer. No downloads, external dependencies, accounts, or server required.
 
@@ -10,11 +10,23 @@ Open `index.html` in a browser, or serve the repository using any static server.
 | Throttle | W / ↑ | Gas |
 | Brake | S / ↓ | Brake |
 | Steer | A D / ← → | Left / right |
-| Strike | Q / E | L / R strike |
+| Punch | Q / E | PUNCH mode: L / R |
+| Kick | Z / C | KICK mode: L / R |
 | Boost | Shift / Space | Boost |
 | Pause | Escape | Pause |
 
 Hold throttle. Match a rival's speed, move beside them, and strike toward their side. Watch oncoming traffic and damage. Boost consumes nitro, which gradually refills. High speed and strikes build police heat.
+
+## Version 3 — Combat and rivals
+
+- Punches are faster; kicks have longer lateral reach and more damage, but a longer cooldown. On touch screens, tap the PUNCH/KICK switch above the strike controls.
+- Target-direction hints, cooldown bar, combo counter and separate arm and leg animations. Chain successful strikes within three seconds; a miss or taking damage resets the chain.
+- A successful race earns an extra 40 credits for each combo hit above two, capped at 200 credits. The career records your best combo.
+- Seven named rivals have different speeds, handling, aggression and lane preferences. They scan for traffic, avoid nearby riders and telegraph close-range attacks.
+- Severe crashes trigger a brief recovery animation and temporarily disable rider inputs. Minor contact still slows and damages the bike. Non-graphic impact sparks and post-race combat statistics add feedback.
+- Compatible with the existing V2 career save; purchases and route records are kept.
+
+Run automated regression tests with `node tests/smoke.cjs`.
 
 ## Version 2 — Career and garage
 

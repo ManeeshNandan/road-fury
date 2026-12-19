@@ -68,3 +68,24 @@ run("let log=[];let originalRock=mountainProp,originalBike=bikeDraw;mountainProp
 assert(run("log.includes('rock')&&log.at(-1)==='player'"));
 console.log('PASS: iOS-style multi-touch, release/cancel, drag off buttons, selection blocking, pagehide cleanup and rider rendering order.');
 console.log('PASS: garage, purchases, upgrades, affordability, race physics, combat, pursuit, pause, rewards, qualification, one-time bonus, three routes, DNF, persistence and render calls.');
+// V3 combat and recovery: isolate actors to remove random traffic interference.
+run("home();start();state.countdown=0;state.cars=[];state.rivals.forEach((r,i)=>r.z=500+i*50);state.x=0;state.rivals[0].z=state.z+8;state.rivals[0].x=2.3;state.rivals[0].health=100;strike(1,'punch')");
+assert.equal(run('state.rivals[0].health'),100);assert.equal(run('state.combo'),0);
+run("state.attackCooldown=0;strike(1,'kick')");
+assert.equal(run('state.rivals[0].health'),46);assert.equal(run('state.hits'),1);assert(run("state.attackCooldown===MOVES.kick.cooldown&&state.particles.length>0"));
+run("state.rivals[0].x=1;strike(1,'punch')");assert.equal(run('state.rivals[0].health'),46);
+run("state.attackCooldown=0;strike(1,'punch');state.rivals[0].x=1;state.attackCooldown=0;strike(1,'punch')");
+assert.equal(run('state.bestCombo'),3);assert.equal(run('state.takedowns'),1);
+run("hud();render();state.attackCooldown=0;strike(-1,'kick')");assert(run('state.combo===0&&state.bestCombo===3'));
+run("state.speed=150;state.collision=0;hurt(30,37,.28,'HEAD-ON CRASH!');let crashHp=state.hp, crashX=state.x;keys.gas=true;keys.right=true;keys.kickR=true;update(.1);hurt(30,37,.28,'REPEAT')");
+assert(run('state.crashes===1&&state.crashTimer>0&&state.hp===crashHp&&state.x===crashX&&state.attack===0'));run("render();for(let i=0;i<65;i++)update(.025)");
+assert(run('state.crashTimer===0&&state.hp===crashHp&&state.speed>0'));run("clearInput();toggleTechnique()");assert.equal(run('state.technique'),'kick');assert.equal(run("$('strikeLLabel').textContent"),'KICK');
+run("toggleTechnique()");assert.equal(run('state.technique'),'punch');
+run("let ai=state.rivals[1];ai.x=4.05;ai.z=100;state.cars=[{x:4.05,z:113,width:1.9,speed:70}];state.rivals.filter(r=>r!==ai).forEach(r=>r.z=500);state.z=0");
+assert(run('Math.abs(chooseRivalLane(ai,state)-4.05)>1'));
+run("state.cars=[];state.x=0;state.z=0;state.collision=0;ai.z=8;ai.x=1.4;ai.speed=0;ai.target=0;ai.aiTimer=2;ai.targetX=1.4;ai.windup=.02;ai.hit=0;let beforeHit=state.hp;updateRival(ai,state,.025)");
+assert(run('state.hp<beforeHit&&ai.swing>0&&ai.attackWait>0'));
+const cr=run("RF.complete({routeId:'redline',rank:3,time:87,takedowns:1,condition:85,failed:false,bestCombo:6}).combo");assert.equal(cr,160);assert.equal(run('RF.profile.bestCombo'),6);
+run=boot();assert.equal(run('RF.profile.bestCombo'),6);assert.equal(run('RF.profile.bike'),'viper');
+const save=JSON.parse(storage.get('roadFuryCareerV2'));delete save.bestCombo;storage.set('roadFuryCareerV2',JSON.stringify(save));run=boot();assert.equal(run('RF.profile.bestCombo'),0);assert.equal(run('RF.profile.bike'),'viper');assert.equal(run('RF.profile.unlocked'),2);
+console.log('PASS: punch/kick reach, distinct damage and cooldowns, combos, recovery, technique switch, traffic-aware rival lanes, telegraphed strikes, rewards and V2 save migration.');

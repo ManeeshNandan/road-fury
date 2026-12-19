@@ -5,7 +5,7 @@ let W=innerWidth,H=innerHeight,DPR=1;
 function resize(){W=canvas.clientWidth;H=canvas.clientHeight;DPR=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);g.setTransform(DPR,0,0,DPR,0,0)}
 addEventListener('resize',resize);resize();
 const keys={}, touches=new Map(), touchOwners=new Set(), input=k=>!!keys[k]||[...touches.values()].includes(k);
-const bindings={ArrowUp:'gas',w:'gas',ArrowDown:'brake',s:'brake',ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right',q:'hitL',e:'hitR',Shift:'nitro',' ':'nitro'};
+const bindings={ArrowUp:'gas',w:'gas',ArrowDown:'brake',s:'brake',ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right',q:'punchL',e:'punchR',z:'kickL',c:'kickR',Shift:'nitro',' ':'nitro'};
 let mode='menu', muted=false, state, last=performance.now(), worldTime=0;
 const gameRoot=$('game');
 const controlFor=node=>node?.closest?.('[data-key]');
@@ -13,7 +13,7 @@ function paintInput(){document.querySelectorAll('[data-key]').forEach(b=>b.class
 function clearSelection(){const selection=window.getSelection?.();if(selection&&selection.rangeCount&&!selection.isCollapsed)selection.removeAllRanges()}
 function clearInput(){for(const key of Object.keys(keys))delete keys[key];touches.clear();touchOwners.clear();paintInput();clearSelection()}
 function removePointer(id){touches.delete('p:'+id);paintInput()}
-function gameSurface(node){return !!node?.closest?.('#game')&&!node?.closest?.('.topbar button')}
+function gameSurface(node){return !!node?.closest?.('#game')&&!node?.closest?.('.topbar button')&&!node?.closest?.('#moveToggle')}
 function syncNativeTouches(list,followPosition=false){
  const live=new Set();
  for(const t of Array.from(list||[])){const id=t.identifier;live.add(id);if(!touchOwners.has(id))continue;
@@ -80,58 +80,113 @@ let garageBike=RF.profile.bike;
 const menuModes=['menu','garage','career'];
 const isMenu=()=>menuModes.includes(mode);
 const routeNow=()=>isMenu()?RF.route():state.route;
-function makeRival(i,route){return {type:'rival',x:i%2?3.7:0.7,z:16+i*9,speed:0,target:rand(route.rivalMin,route.rivalMax),color:colors[i],name:['DUST','VEX','EMBER','MAVERICK','GHOST','JINX','ROOK'][i],health:100,phase:rand(0,7),disabled:0,passed:false,hit:0}}
+const MOVES={punch:{damage:37,cooldown:.55,duration:.33,reach:2,longitudinal:4.8,slow:.78,heat:13},kick:{damage:54,cooldown:.94,duration:.46,reach:2.55,longitudinal:4.4,slow:.61,heat:20}};
+const RIVAL_PROFILES=[
+ {name:'DUST',style:'Brawler',pace:.32,aggression:.96,lane:1.35,handling:1},
+ {name:'VEX',style:'Sprinter',pace:.96,aggression:.24,lane:4.05,handling:1.3},
+ {name:'EMBER',style:'Blocker',pace:.54,aggression:.78,lane:1.35,handling:1.05},
+ {name:'MAVERICK',style:'All-rounder',pace:.68,aggression:.56,lane:4.05,handling:1.2},
+ {name:'GHOST',style:'Evasive',pace:.82,aggression:.12,lane:1.35,handling:1.55},
+ {name:'JINX',style:'Trickster',pace:.48,aggression:.72,lane:4.05,handling:1.35},
+ {name:'ROOK',style:'Heavyweight',pace:.18,aggression:.88,lane:1.35,handling:.85}
+];
+function makeRival(i,route){const profile=RIVAL_PROFILES[i];return {type:'rival',x:i%2?3.7:.7,z:16+i*9,speed:0,target:lerp(route.rivalMin,route.rivalMax,profile.pace)+rand(-3,3),color:colors[i],name:profile.name,profile,health:100,phase:rand(0,7),hit:0,targetX:profile.lane,aiTimer:0,windup:0,swing:0,attackDir:0,attackWait:rand(.5,2)}}
 function traffic(z){let lane=Math.floor(rand(0,4));return {type:'car',x:lanes[lane],z,speed:lane<2?-rand(58,102):rand(64,109),color:choose(['#d1d4ca','#607481','#a35842','#795f4d','#426e85','#9d9c83']),width:rand(1.65,2.05)}}
-function newState(){const route=RF.route(),machine=RF.stats();return {route,machine,z:0,x:2.4,vx:0,speed:0,hp:100,bike:100,nitro:100,heat:0,time:0,countdown:3,rank:8,takedowns:0,collision:0,attack:0,attackDir:0,attackCooldown:0,pulse:0,flash:0,shake:0,notice:'',noticeTime:0,enemyTimer:0,police:null,rivals:Array.from({length:7},(_,i)=>makeRival(i,route)),cars:Array.from({length:route.traffic},(_,i)=>traffic(140+i*51)),particles:[]}}
+function newState(){const route=RF.route(),machine=RF.stats();return {route,machine,z:0,x:2.4,vx:0,speed:0,hp:100,bike:100,nitro:100,heat:0,time:0,countdown:3,rank:8,takedowns:0,collision:0,attack:0,attackDir:0,attackCooldown:0,attackType:'punch',technique:'punch',hits:0,combo:0,comboTimer:0,bestCombo:0,crashTimer:0,crashDuration:1.45,crashDir:1,crashes:0,pulse:0,flash:0,shake:0,notice:'',noticeTime:0,enemyTimer:0,police:null,rivals:Array.from({length:7},(_,i)=>makeRival(i,route)),cars:Array.from({length:route.traffic},(_,i)=>traffic(140+i*51)),particles:[]}}
 state=newState();
 function section(name){gameRoot.classList.toggle('playing',mode==='race');$('pause').disabled=!['race','paused'].includes(mode);['menu','results','paused','garage','career'].forEach(n=>$(n).classList.toggle('hidden',n!==name));$('hud').classList.toggle('hidden',isMenu());$('touch').classList.toggle('hidden',mode!=='race');$('wallet').classList.toggle('hidden',mode==='race'||mode==='paused');refreshMenu()}
-function start(){clearInput();state=newState();mode='race';section('');audioInit();$('hudRoute').textContent=state.route.name.toUpperCase();flash(state.route.name.toUpperCase(),1.3)}
+function start(){clearInput();state=newState();mode='race';section('');updateTechnique();audioInit();$('hudRoute').textContent=state.route.name.toUpperCase();flash(state.route.name.toUpperCase(),1.3)}
 function home(){clearInput();state=newState();mode='menu';section('menu')}
 function togglePause(){if(mode==='garage'||mode==='career'){home();return}if(mode==='race'){mode='paused';clearInput();section('paused')}else if(mode==='paused'){mode='race';section('');audioInit()}}
 $('start').onclick=start;$('retry').onclick=start;$('home').onclick=home;$('quit').onclick=home;$('pause').onclick=togglePause;$('resume').onclick=togglePause;
+function updateTechnique(){const kick=state.technique==='kick';$('moveToggle').innerHTML=kick?'KICK <span>↔ PUNCH</span>':'PUNCH <span>↔ KICK</span>';$('moveToggle').setAttribute?.('aria-pressed',String(kick));$('moveToggle').setAttribute?.('aria-label',kick?'Switch to punch':'Switch to kick');$('strikeLLabel').textContent=$('strikeRLabel').textContent=kick?'KICK':'PUNCH'}
+function toggleTechnique(){if(mode==='race'){state.technique=state.technique==='punch'?'kick':'punch';updateTechnique()}}
+$('moveToggle').onclick=toggleTechnique;
+$('moveToggle').addEventListener('touchstart',e=>{if(mode==='race'){e.preventDefault();toggleTechnique()}},{passive:false});
 function flash(msg,d=1.6){state.notice=msg;state.noticeTime=d}
-function finish(failed=false){if(mode!=='race')return;mode='result';clearInput();const reward=RF.complete({routeId:state.route.id,rank:state.rank,time:state.time,takedowns:state.takedowns,condition:state.bike,failed});section('results');
+function finish(failed=false){if(mode!=='race')return;mode='result';clearInput();const reward=RF.complete({routeId:state.route.id,rank:state.rank,time:state.time,takedowns:state.takedowns,condition:state.bike,failed,bestCombo:state.bestCombo});section('results');
  $('resultTitle').textContent=failed?'RIDE OVER':state.rank===1?'RACE WINNER':'RACE FINISHED';$('resultBody').textContent=failed?'Your rider or bike took too much damage. Try another run.':state.rank===1?'First across the finish line.':'You made it through '+state.route.name+'.';
  $('resultRank').textContent=state.rank+' / 8';$('resultTime').textContent=state.time.toFixed(1)+' s';$('resultHits').textContent=state.takedowns;
+ $('combatReport').textContent=state.hits+' successful strikes · Best combo ×'+state.bestCombo+' · '+state.crashes+' crashes';
  $('resultReward').textContent='+ '+reward.total.toLocaleString()+' CR';
- $('rewardBreakdown').textContent=failed?'No race rewards for a DNF.':'Prize '+reward.prize+' · Combat '+reward.combat+' · Condition '+reward.condition+(reward.bonus?' · Qualification '+reward.bonus:'');
+ $('rewardBreakdown').textContent=failed?'No race rewards for a DNF.':'Prize '+reward.prize+' · Combat '+reward.combat+' · Condition '+reward.condition+(reward.bonus?' · Qualification '+reward.bonus:'')+(reward.combo?' · Combo '+reward.combo:'');
  $('rewardUnlock').textContent=reward.unlocked?'NEW ROUTE UNLOCKED — open Career to race it.':reward.qualified?'Route qualified.':failed?'':'Finish in the top '+state.route.qualify+' to qualify.';
  if(!RF.persistent)$('rewardUnlock').textContent+=' Progress is not saved in this browser.';
 }
-function hurt(h,b,slow,notice){if(state.collision>0)return;state.hp=clamp(state.hp-h/Math.sqrt(state.machine.armor),0,100);state.bike=clamp(state.bike-b/state.machine.armor,0,100);state.speed*=slow;state.collision=.72;state.shake=.33;state.flash=.35;flash(notice);beep(75,.25)}
-function strike(dir){const s=state;if(s.attackCooldown>0)return;s.attack=.33;s.attackCooldown=.55;s.attackDir=dir;beep(180,.1);
- const r=[...s.rivals,...(s.police?[s.police]:[])].filter(r=>r.health>0&&Math.abs(r.z-s.z-8)<4.8&&Math.sign(r.x-s.x)===dir&&Math.abs(r.x-s.x)<2).sort((a,b)=>Math.abs(a.x-s.x)-Math.abs(b.x-s.x))[0];
- if(r){r.health=clamp(r.health-37,0,100);r.speed*=.63;r.hit=.4;r.x=clamp(r.x+dir*.45,-5,5);s.heat=clamp(s.heat+18,0,100);s.nitro=clamp(s.nitro+9,0,100);s.pulse=.23;beep(68,.21);if(r.health===0){s.takedowns++;flash('RIVAL TAKEDOWN!')}else flash('CLEAN STRIKE!')}
- else flash('OUT OF RANGE',.55)
+function burst(x,z,count=12,color='#ffd48b'){
+ const s=state;for(let i=0;i<count&&s.particles.length<80;i++)s.particles.push({x,z,y:rand(.4,1.3),vx:rand(-3,3),vz:rand(-3,3),vy:rand(1,4),life:rand(.2,.5),color});
+}
+function hurt(h,b,slow,notice){
+ const s=state;if(s.collision>0||s.crashTimer>0)return;
+ s.hp=clamp(s.hp-h/Math.sqrt(s.machine.armor),0,100);s.bike=clamp(s.bike-b/s.machine.armor,0,100);s.speed*=slow;s.collision=.72;s.shake=.33;s.flash=.35;s.combo=0;s.comboTimer=0;flash(notice);beep(75,.25);burst(s.x,s.z+8);
+ if(h>=22||b>=30){s.crashTimer=s.crashDuration;s.crashDir=s.vx<-.1?-1:s.vx>.1?1:(s.x<0?-1:1);s.crashes++;s.vx=0;s.attack=0;s.attackCooldown=0;s.speed=Math.min(s.speed,45);flash('CRASH — RECOVERING',s.crashDuration);burst(s.x,s.z+8,16,'#ffc5a0')}
+}
+function attackTarget(dir,kind){
+ const s=state,m=MOVES[kind];return [...s.rivals,...(s.police?[s.police]:[])].filter(r=>r.health>0&&Math.abs(r.z-s.z-8)<m.longitudinal&&Math.sign(r.x-s.x)===dir&&Math.abs(r.x-s.x)<m.reach).sort((a,b)=>Math.hypot(a.x-s.x,(a.z-s.z-8)*.5)-Math.hypot(b.x-s.x,(b.z-s.z-8)*.5))[0];
+}
+function strike(dir,kind='punch'){
+ const s=state,m=MOVES[kind];if(!m||s.attackCooldown>0||s.crashTimer>0||s.countdown>0)return;
+ s.attack=m.duration;s.attackCooldown=m.cooldown;s.attackType=kind;s.attackDir=dir;beep(kind==='kick'?126:180,.1);
+ const r=attackTarget(dir,kind);
+ if(r){r.health=clamp(r.health-m.damage,0,100);r.speed*=m.slow;r.hit=.55;r.windup=0;r.swing=0;r.attackWait=1.25;r.x=clamp(r.x+dir*(kind==='kick'?.78:.42),-5,5);s.heat=clamp(s.heat+m.heat,0,100);s.nitro=clamp(s.nitro+9,0,100);s.pulse=.23;s.hits++;s.combo++;s.comboTimer=3;s.bestCombo=Math.max(s.bestCombo,s.combo);burst(r.x,r.z,kind==='kick'?18:9);beep(68,.21);
+  if(r.health===0){s.takedowns++;flash(r.type==='police'?'PURSUER DOWN':r.name+' TAKEDOWN!')}else flash(kind==='kick'?'POWER KICK!':'CLEAN PUNCH!');
+ }else{s.combo=0;s.comboTimer=0;flash('OUT OF RANGE',.55)}
+}
+function chooseRivalLane(r,s){
+ const profile=r.profile,playerZ=s.z+8,near=Math.abs(playerZ-r.z)<18;
+ const candidates=[...lanes];if(near&&profile.aggression>.5)candidates.push(clamp(s.x+(r.x>=s.x?1.5:-1.5),-4.7,4.7));
+ let best=r.targetX,score=Infinity;
+ for(const x of candidates){
+  let cost=Math.abs(x-r.x)*.22+Math.abs(x-profile.lane)*.13+(x<0?.58:0);
+  for(const c of s.cars){let dz=c.z-r.z;if(dz> -5&&dz<(c.speed<0?72:38)&&Math.abs(x-c.x)<c.width*.5+.48)cost+=12*(1-Math.max(0,dz)/(c.speed<0?80:48))}
+  for(const other of s.rivals){if(other!==r&&other.health>0&&Math.abs(other.z-r.z)<12&&Math.abs(x-other.x)<1.25)cost+=3.5}
+  if(near){const distance=Math.abs(x-s.x);if(r.name==='GHOST')cost+=distance<2.55?5:0;else if(profile.aggression>.5)cost+=Math.abs(distance-1.45)*profile.aggression*.8;else if(distance<1)cost+=2}
+  if(cost<score){score=cost;best=x}
+ }
+ return best;
+}
+function updateRival(r,s,dt){
+ r.hit=Math.max(0,r.hit-dt);r.swing=Math.max(0,r.swing-dt);r.attackWait=Math.max(0,r.attackWait-dt);r.aiTimer-=dt;
+ if(r.health<=0){r.windup=0;r.speed=lerp(r.speed,0,Math.min(1,dt*1.9));r.x=lerp(r.x,r.x<0?-6.1:6.1,dt*.9);r.z+=r.speed/3.6*dt;return}
+ if(r.aiTimer<=0){r.targetX=chooseRivalLane(r,s);r.aiTimer=.28+rand(0,.18)}
+ const blocked=s.cars.some(c=>c.z-r.z>0&&c.z-r.z<19&&Math.abs(c.x-r.x)<c.width*.5+.45);
+ const target=r.target*(blocked?.70:r.hit>0?.87:1);
+ r.speed=lerp(r.speed,target,Math.min(1,dt*(r.hit>0?.55:.68)));r.z+=r.speed/3.6*dt;
+ r.x=lerp(r.x,r.targetX,Math.min(1,dt*1.1*r.profile.handling));
+ const dz=Math.abs(r.z-s.z-8),dx=Math.abs(r.x-s.x);
+ if(dz<2.3&&dx<.72&&s.speed>14){hurt(6,6,.84,'RIDER CONTACT');r.x=clamp(r.x+(r.x>=s.x?.6:-.6),-4.9,4.9)}
+ if(r.hit>0||s.crashTimer>0){r.windup=0;return}
+ if(r.windup>0){r.windup-=dt;if(r.windup<=0){r.windup=0;r.swing=.33;r.attackWait=1.5+rand(0,1);if(dz<3.8&&dx<1.9&&dx>.3){hurt(9,3,.91,r.name+' STRIKE');burst(s.x,s.z+8,6)}}}
+ else if(r.attackWait<=0&&dz<3.5&&dx>.5&&dx<1.85&&Math.random()<dt*(.6+r.profile.aggression*2.2)){r.windup=.39;r.attackDir=Math.sign(s.x-r.x);flash(r.name+' WINDING UP',.4)}
 }
 function update(dt){const s=state;
  if(s.countdown>0){const prev=Math.ceil(s.countdown);s.countdown=Math.max(0,s.countdown-dt);if(Math.ceil(s.countdown)!==prev)beep(s.countdown===0?460:300,.16);if(s.countdown===0)flash('GO!',.9);return}
- s.time+=dt;s.collision=Math.max(0,s.collision-dt);s.attack=Math.max(0,s.attack-dt);s.attackCooldown=Math.max(0,s.attackCooldown-dt);s.noticeTime=Math.max(0,s.noticeTime-dt);s.shake=Math.max(0,s.shake-dt);s.flash=Math.max(0,s.flash-dt);s.pulse=Math.max(0,s.pulse-dt);
- const boosting=input('nitro')&&s.nitro>0&&s.speed>28&&input('gas'),max=(s.machine.speed+(boosting?48:0))*(.72+.28*s.bike/100);
- if(input('brake'))s.speed-=118*dt;else if(input('gas'))s.speed+= (s.machine.accel+(boosting?27:0))*(1-.42*s.speed/(s.machine.speed+50))*dt;else s.speed-=18*dt;
+ s.time+=dt;s.collision=Math.max(0,s.collision-dt);s.attack=Math.max(0,s.attack-dt);s.attackCooldown=Math.max(0,s.attackCooldown-dt);s.noticeTime=Math.max(0,s.noticeTime-dt);s.shake=Math.max(0,s.shake-dt);s.flash=Math.max(0,s.flash-dt);s.pulse=Math.max(0,s.pulse-dt);s.comboTimer=Math.max(0,s.comboTimer-dt);if(!s.comboTimer)s.combo=0;
+ for(const p of s.particles){p.life-=dt;p.x+=p.vx*dt;p.z+=p.vz*dt;p.y+=p.vy*dt;p.vy-=12*dt} s.particles=s.particles.filter(p=>p.life>0&&p.y>=0);
+ const recovering=s.crashTimer>0;if(recovering){s.crashTimer=Math.max(0,s.crashTimer-dt);s.collision=Math.max(s.collision,.3);s.speed=Math.max(0,s.speed-48*dt);s.vx=0;if(!s.crashTimer)flash('BACK ON THE BIKE',.9)}
+ const boosting=!recovering&&input('nitro')&&s.nitro>0&&s.speed>28&&input('gas'),max=(s.machine.speed+(boosting?48:0))*(.72+.28*s.bike/100);
+ if(recovering){}else if(input('brake'))s.speed-=118*dt;else if(input('gas'))s.speed+= (s.machine.accel+(boosting?27:0))*(1-.42*s.speed/(s.machine.speed+50))*dt;else s.speed-=18*dt;
  if(boosting)s.nitro-=24*dt;else s.nitro+=2.5*dt;s.nitro=clamp(s.nitro,0,100);s.speed=clamp(s.speed,0,s.machine.speed+48);if(s.speed>max)s.speed=Math.max(max,s.speed-80*dt);
- let steer=(input('right')?1:0)-(input('left')?1:0);let desired=steer*(1.4+3.8*s.speed/200)*s.machine.handling;
+ let steer=recovering?0:(input('right')?1:0)-(input('left')?1:0);let desired=steer*(1.4+3.8*s.speed/200)*s.machine.handling;
  s.vx=lerp(s.vx,desired,Math.min(1,dt*8));s.x=clamp(s.x+s.vx*dt,-6.7,6.7);
  if(Math.abs(s.x)>5.4){s.speed=Math.max(0,s.speed-49*dt);if(s.speed>40){s.bike=clamp(s.bike-2.8*dt,0,100);flash('SOFT SHOULDER',.25)}}
  s.z+=s.speed/3.6*dt;
- if(input('hitL'))strike(-1);else if(input('hitR'))strike(1);
+ if(!recovering){if(input('punchL'))strike(-1,'punch');else if(input('punchR'))strike(1,'punch');else if(input('kickL'))strike(-1,'kick');else if(input('kickR'))strike(1,'kick');else if(input('hitL'))strike(-1,s.technique);else if(input('hitR'))strike(1,s.technique)}
  let police=s.police;
- for(const r of s.rivals){
-   r.hit=Math.max(0,r.hit-dt);let target=r.health>0?r.target:25;
-   r.speed=lerp(r.speed,target,Math.min(1,dt*(r.health>0?.64:1.2)));r.z+=r.speed/3.6*dt;
-   const targetX=clamp(1.25+Math.sin(r.z/80+r.phase)*2.8,-4.5,4.5);
-   r.x=lerp(r.x,targetX,dt*.67);
-   if(r.health>0&&Math.abs(r.z-s.z-8)<2.3&&Math.abs(r.x-s.x)<.75&&s.speed>14){hurt(6,6,.84,'RIDER CONTACT');r.x=clamp(r.x+(r.x>s.x?.6:-.6),-4.9,4.9)}
-   if(r.health>0&&r.hit===0&&Math.abs(r.z-s.z-8)<3.5&&Math.abs(r.x-s.x)<1.65&&Math.random()<dt*.52)hurt(9,2,.93,'RIVAL STRIKE');
- }
+ for(const r of s.rivals)updateRival(r,s,dt);
  for(const car of s.cars){car.z+=car.speed/3.6*dt;if(car.z<s.z-35)Object.assign(car,traffic(s.z+rand(320,550)));if(car.z>s.z+700)Object.assign(car,traffic(s.z+rand(240,400)));if(Math.abs(car.z-s.z-8)<2.9&&Math.abs(car.x-s.x)<car.width*.5+.35&&s.speed>8)hurt(car.speed<0?30:12,car.speed<0?37:19,car.speed<0?.28:.53,car.speed<0?'HEAD-ON CRASH!':'TRAFFIC COLLISION')}
  s.heat=clamp(s.heat+(s.speed>162?3.2:-1)*dt,0,100);
  if(s.heat>=48&&!police){s.police=police={type:'police',x:3,z:s.z-13,speed:s.speed+12,target:198,color:'#41658a',health:100,hit:0};flash('POLICE PURSUIT!',2.5);beep(390,.35)}
  if(police){police.hit=Math.max(0,police.hit-dt);police.speed=lerp(police.speed,police.health>0?clamp((s.z+8-police.z)*4+s.speed,60,211):15,dt*1.5);police.z+=police.speed/3.6*dt;police.x=lerp(police.x,clamp(s.x+.95,-4.7,4.7),dt*.9);if(police.health>0&&Math.abs(police.z-s.z-8)<3&&Math.abs(police.x-s.x)<1.3&&Math.random()<dt*.8)hurt(8,4,.91,'POLICE RAM');if(police.health===0||police.z<s.z-85||s.heat<13){s.police=null;s.heat=12;flash('PURSUIT LOST')}}
- s.rank=1+s.rivals.filter(r=>r.z>s.z+8).length;
+ s.rank=1+s.rivals.filter(r=>r.health>0&&r.z>s.z+8).length;
  if(s.hp<=0||s.bike<=0)finish(true);else if(s.z+8>=s.route.length)finish();
 }
-function hud(){const s=state;$('rank').textContent=s.rank;$('distance').textContent=(Math.max(0,s.route.length-s.z-8)/1000).toFixed(2)+' KM LEFT';$('progress').style.width=clamp((s.z+8)/s.route.length*100,0,100)+'%';$('speed').textContent=Math.round(s.speed);$('speedbar').style.width=s.speed/(s.machine.speed+48)*100+'%';for(const [id,n] of [['hp',s.hp],['bike',s.bike],['nitro',s.nitro]]){$(id).style.width=n+'%';$(id+'Text').textContent=Math.round(n)+'%'}$('heat').textContent=s.police?'⚠ POLICE PURSUIT':s.heat>28?'HEAT '+Math.round(s.heat)+'%':'';$('countdown').textContent=s.countdown>0?Math.ceil(s.countdown):'';$('status').textContent=s.noticeTime>0?s.notice:s.countdown>0?'GET READY':s.route.name.toUpperCase();}
+function hud(){const s=state;$('rank').textContent=s.rank;$('distance').textContent=(Math.max(0,s.route.length-s.z-8)/1000).toFixed(2)+' KM LEFT';$('progress').style.width=clamp((s.z+8)/s.route.length*100,0,100)+'%';$('speed').textContent=Math.round(s.speed);$('speedbar').style.width=s.speed/(s.machine.speed+48)*100+'%';for(const [id,n] of [['hp',s.hp],['bike',s.bike],['nitro',s.nitro]]){$(id).style.width=n+'%';$(id+'Text').textContent=Math.round(n)+'%'}$('heat').textContent=s.police?'⚠ POLICE PURSUIT':s.heat>28?'HEAT '+Math.round(s.heat)+'%':'';$('countdown').textContent=s.countdown>0?Math.ceil(s.countdown):'';$('status').textContent=s.noticeTime>0?s.notice:s.countdown>0?'GET READY':s.route.name.toUpperCase();
+ $('combatIndicator').classList.toggle('hidden',s.countdown>0);const move=MOVES[s.attackCooldown>0?s.attackType:s.technique],ready=clamp(1-s.attackCooldown/move.cooldown,0,1);
+ $('combatReady').textContent=s.crashTimer>0?'RECOVERING':s.attackCooldown>0?s.attackType.toUpperCase()+' COOLDOWN':attackTarget(-1,s.technique)?'TARGET LEFT':attackTarget(1,s.technique)?'TARGET RIGHT':s.technique.toUpperCase()+' READY';
+ $('combatIndicator').classList.toggle('target',s.crashTimer===0&&s.attackCooldown===0&&!!(attackTarget(-1,s.technique)||attackTarget(1,s.technique)));$('combatIndicator').classList.toggle('cooling',s.crashTimer>0||s.attackCooldown>0);
+ $('combatFill').style.transform='scaleX('+(s.crashTimer>0?1-s.crashTimer/s.crashDuration:ready)+')';$('comboLabel').textContent=s.combo>=2?'COMBO ×'+s.combo:'';
+}
 function poly(points,fill,stroke=null,line=1){g.beginPath();for(let i=0;i<points.length;i++){const p=points[i];if(i)g.lineTo(p[0],p[1]);else g.moveTo(p[0],p[1])}g.closePath();g.fillStyle=fill;g.fill();if(stroke){g.strokeStyle=stroke;g.lineWidth=line;g.stroke()}}
 function ellipse(x,y,rx,ry,c){g.beginPath();g.ellipse(x,y,Math.max(.1,rx),Math.max(.1,ry),0,0,Math.PI*2);g.fillStyle=c;g.fill()}
 function seg(x1,y1,x2,y2,c,w){g.strokeStyle=c;g.lineWidth=w;g.lineCap='round';g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke()}
@@ -168,7 +223,7 @@ function finishLine(){const z=routeNow().length;if(z-cameraZ<3||z-cameraZ>250)re
 function mountainProp(z,side,i){const colors=palette().rock;const radius=1.7+hash(i+10)*3.5;let off=side*(8+radius+hash(i+59)*18),p=roadPoint(z,off),x=p[0],y=p[1],k=p[2],r=radius*k,h=(2+hash(i+43)*6)*k;if(x<-r*3||x>W+r*3)return;let a=[[x-r,y],[x-r*.7,y-h*.65],[x-r*.25,y-h],[x+r*.47,y-h*.9],[x+r*.9,y-h*.37],[x+r,y]];poly(a,colors[0]);poly([[x-r,y],[x-r*.7,y-h*.65],[x-r*.25,y-h],[x+r*.12,y-h*.43],[x+r*.2,y]],colors[1]);poly([[x+r*.12,y-h*.43],[x+r*.47,y-h*.9],[x+r*.9,y-h*.37],[x+r,y],[x+r*.2,y]],colors[2]);seg(x-r*.72,y-h*.48,x+r*.75,y-h*.37,colors[3],Math.max(.6,k*.05));}
 function cactus(z,side,i){const p=roadPoint(z,side*(7+hash(i+19)*5)),x=p[0],y=p[1],k=p[2],h=k*(1.1+hash(i+17)*1.1);if(x<-40||x>W+40)return;ellipse(x,y,h*.29,h*.06,'#835e45');seg(x,y,x,y-h,'#416b53',Math.max(.8,h*.13));seg(x,y-h*.42,x-h*.24,y-h*.49,'#416b53',Math.max(.8,h*.1));seg(x-h*.24,y-h*.49,x-h*.24,y-h*.77,'#416b53',Math.max(.8,h*.1));seg(x,y-h*.55,x+h*.27,y-h*.66,'#507c5c',Math.max(.8,h*.09));seg(x+h*.27,y-h*.65,x+h*.27,y-h*.9,'#507c5c',Math.max(.8,h*.09))}
 function post(z,side){let p=roadPoint(z,side*5.95),x=p[0],y=p[1],k=p[2];seg(x,y,x,y-k*.76,'#d7c9ae',Math.max(.9,k*.12));seg(x,y-k*.56,x,y-k*.72,'#b13d32',Math.max(.8,k*.13))}
-function bikeDraw(obj,player=false){const p=roadPoint(obj.z,obj.x),x=p[0],y=p[1],k=p[2], lean=player?clamp(state.vx/6,-.55,.55):Math.sin(obj.z/50+(obj.phase||0))*.1;
+function bikeDraw(obj,player=false){const p=roadPoint(obj.z,obj.x),x=p[0],y=p[1],k=p[2], lean=player?clamp(state.vx/6,-.55,.55)+(state.crashTimer>0?state.crashDir*.95*Math.sin(Math.PI*state.crashTimer/state.crashDuration):0):Math.sin(obj.z/50+(obj.phase||0))*.1;
  if(x<-k*3||x>W+k*3||k<.3)return;
  ellipse(x,y+2,k*.55,k*.12,'#15202370');
  g.save();g.translate(x,y);g.scale(k,k);g.rotate(lean);
@@ -180,12 +235,13 @@ function bikeDraw(obj,player=false){const p=roadPoint(obj.z,obj.x),x=p[0],y=p[1]
  poly([[-.29,-.79],[.29,-.79],[.21,-.63],[-.21,-.63]],'#141e26');poly([[-.23,-.78],[.23,-.78],[.18,-.68],[-.18,-.68]],'#ff493e');
  poly([[-.13,-.52],[.13,-.52],[.11,-.42],[-.11,-.42]],'#e5d7ae');
  // rider legs, boots, sculpted jacket and shoulders
- seg(-.2,-.96,-.36,-.53,'#30383b',.18);seg(.2,-.96,.36,-.53,'#30383b',.18);seg(-.36,-.55,-.29,-.47,'#141a20',.17);seg(.36,-.55,.29,-.47,'#141a20',.17);
+ const attackKind=player?state.attackType:'punch',strikeDir=player&&state.attack>0?state.attackDir:obj.swing>0?obj.attackDir:0;
+ const extension=player&&state.attack>0?Math.sin(Math.PI*clamp(state.attack/MOVES[attackKind].duration,0,1)):obj.swing>0?Math.sin(Math.PI*obj.swing/.33):0;
+ for(const d of [-1,1]){const ext=attackKind==='kick'&&strikeDir===d?extension:0;seg(d*.2,-.96,d*(.36+.88*ext),-.53-.23*ext,'#30383b',.18);seg(d*(.36+.88*ext),-.55-.23*ext,d*(.29+1.08*ext),-.47-.27*ext,'#141a20',.17)}
  poly([[-.29,-1.28],[-.19,-1.5],[.19,-1.5],[.3,-1.28],[.18,-.9],[-.18,-.9]],player?'#eee6d6':'#273941','#111a20',.025);
  poly([[-.19,-1.46],[.19,-1.46],[.23,-1.3],[-.23,-1.3]],col);poly([[-.11,-1.3],[.11,-1.3],[.07,-1.04],[-.07,-1.04]],player?col:'#53666a');
  if(player){poly([[-.11,-1.18],[.02,-1.18],[-.03,-1.09],[.1,-1.09],[-.07,-.94],[-.02,-1.06],[-.13,-1.06]],'#faad55')}
- const strikeDir=player&&state.attack>0?state.attackDir:0;
- for(const d of [-1,1]){const hit=strikeDir===d;seg(d*.25,-1.35,d*(hit?.86:.47),hit?-1.29:-1.1,player?'#ded5c1':'#26333a',.16);seg(d*(hit?.86:.47),hit?-1.29:-1.1,d*(hit?1.03:.36),hit?-1.29:-1,'#1a2329',.13)}
+ for(const d of [-1,1]){const ext=attackKind==='punch'&&strikeDir===d?extension:0,wind=!player&&obj.windup>0&&obj.attackDir===d?.17:0;const ax=d*(.47+.39*ext+wind),ay=-1.1-.19*ext-.15*wind;seg(d*.25,-1.35,ax,ay,player?'#ded5c1':'#26333a',.16);seg(ax,ay,d*(.36+.67*ext+wind),-1-.29*ext-.15*wind,'#1a2329',.13)}
  // Rear shell, crown stripe and exhaust vent; no front-facing visor in chase view.
  ellipse(0,-1.65,.235,.26,'#18232a');ellipse(0,-1.67,.207,.223,col);
  poly([[-.185,-1.76],[-.11,-1.88],[-.038,-1.884],[-.04,-1.48],[-.12,-1.49],[-.18,-1.57]],player?'#f4e7cf':col);
@@ -194,9 +250,9 @@ function bikeDraw(obj,player=false){const p=roadPoint(obj.z,obj.x),x=p[0],y=p[1]
  poly([[-.13,-1.58],[.13,-1.58],[.1,-1.51],[-.1,-1.51]],'#202a32');
  seg(-.105,-1.57,.105,-1.57,'#78868a',.018);seg(-.05,-1.8,.05,-1.8,'#fff1c9',.017);
  if(obj.type==='police'){ellipse(-.26,-.86,.1,.07,Math.sin(worldTime*15)>0?'#f7494e':'#6d4242');ellipse(.26,-.86,.1,.07,Math.sin(worldTime*15)<0?'#46b4ff':'#3a6983')}
- if(player&&input('nitro')&&input('gas')&&state.nitro>0&&state.speed>28&&mode==='race'){poly([[-.33,-.35],[-.23,-.35],[-.28,.3+Math.random()*.2]],'#73eaff');poly([[.23,-.35],[.33,-.35],[.28,.3+Math.random()*.2]],'#73eaff')}
+ if(player&&!state.crashTimer&&input('nitro')&&input('gas')&&state.nitro>0&&state.speed>28&&mode==='race'){poly([[-.33,-.35],[-.23,-.35],[-.28,.3+Math.random()*.2]],'#73eaff');poly([[.23,-.35],[.33,-.35],[.28,.3+Math.random()*.2]],'#73eaff')}
  g.restore();
- if(!player&&obj.health>0&&k>12&&obj.type!=='police'){g.fillStyle='#171e26c7';g.fillRect(x-k*.5,y-k*2.18,k,Math.max(3,k*.055));g.fillStyle='#e5b463';g.fillRect(x-k*.5,y-k*2.18,k*obj.health/100,Math.max(3,k*.055));if(k>23&&obj.name){g.font='700 '+Math.min(13,k*.21)+'px Arial';g.textAlign='center';g.fillStyle='#fff2db';g.fillText(obj.name,x,y-k*2.25)}}
+ if(!player&&obj.health>0&&k>12&&obj.type!=='police'){g.fillStyle='#171e26c7';g.fillRect(x-k*.5,y-k*2.18,k,Math.max(3,k*.055));g.fillStyle='#e5b463';g.fillRect(x-k*.5,y-k*2.18,k*obj.health/100,Math.max(3,k*.055));if(obj.windup>0){ellipse(x,y-k*2.43,k*.1,k*.1,'#ffc15d')}if(k>23&&obj.name){g.font='700 '+Math.min(13,k*.21)+'px Arial';g.textAlign='center';g.fillStyle='#fff2db';g.fillText(obj.name,x,y-k*2.25)}}
 }
 function carDraw(obj){const p=roadPoint(obj.z,obj.x),x=p[0],y=p[1],k=p[2],w=obj.width*.5;if(x<-k*2||x>W+k*2)return;g.save();g.translate(x,y);g.scale(k,k);ellipse(0,.01,w*1.14,.17,'#151c2266');
  for(const d of [-1,1])ellipse(d*w*.8,-.26,.17,.28,'#172127');poly([[-w,-.71],[-w*.7,-.86],[w*.7,-.86],[w,-.71],[w,-.28],[-w,-.28]],obj.color,'#172129',.025);poly([[-w*.79,-.79],[-w*.55,-1.33],[w*.54,-1.33],[w*.79,-.79]],obj.color,'#29383a',.025);poly([[-w*.59,-.86],[-w*.42,-1.26],[w*.42,-1.26],[w*.6,-.86]],'#283d46');poly([[-w*.56,-.91],[-w*.41,-1.24],[-w*.23,-1.24],[-w*.43,-.91]],'#8ba0a3');poly([[-w,-.46],[w,-.46],[w,-.29],[-w,-.29]],'#2c3436');for(const d of [-1,1])poly([[d*w*.9,-.65],[d*w*.59,-.65],[d*w*.59,-.49],[d*w*.9,-.49]],obj.speed<0?'#fff0ba':'#f95b48');poly([[-.18,-.44],[.18,-.44],[.18,-.32],[-.18,-.32]],'#dfd6af');g.restore()}
@@ -205,7 +261,9 @@ function render(){const s=state,menu=isMenu(),playerZ=(menu?worldTime*13:s.z)+CH
  let objects=menu?[{type:'rival',x:2.8,z:cameraZ+20,color:'#cf7958',health:100,phase:1,name:'DUST'},{type:'rival',x:-1.3,z:cameraZ+36,color:'#7eacbd',health:100,phase:3,name:'VEX'},{type:'car',x:-4,z:cameraZ+63,color:'#a8a59a',speed:-80,width:1.8}]:[...s.rivals,...s.cars,...(s.police?[s.police]:[])];
  for(const obj of objects){if(obj.z-cameraZ>3&&obj.z-cameraZ<340)drawables.push({z:obj.z,draw:()=>obj.type==='car'?carDraw(obj):bikeDraw(obj)})}
  const player={x:playerX,z:playerZ,color:(mode==='garage'?RF.bike(garageBike):menu?RF.bike():s.machine).color,model:(mode==='garage'?RF.bike(garageBike):menu?RF.bike():s.machine).style,health:s.hp};// Foreground roadside props must never occlude the rider, including on the soft shoulder.
- drawables.sort((a,b)=>b.z-a.z).forEach(o=>o.draw());bikeDraw(player,true);
+ drawables.sort((a,b)=>b.z-a.z).forEach(o=>o.draw());
+ if(!menu)for(const spark of s.particles){if(spark.z-cameraZ<3)continue;const a=roadPoint(spark.z,spark.x,spark.y),b=roadPoint(spark.z-spark.vz*.025,spark.x-spark.vx*.04,spark.y-spark.vy*.025);g.globalAlpha=clamp(spark.life/.22,0,1);seg(a[0],a[1],b[0],b[1],spark.color,Math.max(1,a[2]*.047));g.globalAlpha=1}
+ bikeDraw(player,true);
  if(s.flash>0&&!menu){g.fillStyle='rgba(255,63,35,'+(s.flash*.45)+')';g.fillRect(0,0,W,H)}
  if(!menu&&s.pulse>0){const grad=g.createRadialGradient(W/2,H/2,0,W/2,H/2,W*.65);grad.addColorStop(0,'#fff0');grad.addColorStop(1,'#ffbd6b55');g.fillStyle=grad;g.fillRect(0,0,W,H)}
  if(!menu&&s.speed>205){for(let i=0;i<16;i++){let x=hash(i+Math.floor(worldTime*35))*W,y=H*.55+hash(i+44)*H*.45;seg(x,y,x+(x-W*.5)*.08,y+H*.06,'#f9e7bb55',1.2)}}
@@ -229,6 +287,7 @@ function renderGarage(message=''){
 }
 function renderCareer(){
  refreshMenu();const p=RF.profile;
+ $('careerCombo').textContent=p.bestCombo?'×'+p.bestCombo:'—';$('rivalRoster').innerHTML=RIVAL_PROFILES.map((r,i)=>'<div class="rival-card"><i style="background:'+colors[i]+'"></i><div><strong>'+r.name+'</strong><small>'+r.style+'</small></div></div>').join('');
  $('careerRaces').textContent=p.races;$('careerWins').textContent=p.wins;$('careerHits').textContent=p.takedowns;$('careerSector').textContent=(p.unlocked+1)+' / '+RF.routes.length;
  $('routeList').innerHTML=RF.routes.map((r,i)=>{const locked=i>p.unlocked,record=p.records[r.id],selected=p.route===r.id;return '<article class="route-card '+(locked?'locked':'')+' '+(selected?'active-route':'')+'"><div class="route-scenery '+r.theme+'" aria-hidden="true"></div><div class="route-card-content"><small>ROUTE 0'+(i+1)+' · '+(locked?'LOCKED':record?.qualified?'QUALIFIED':selected?'SELECTED':'OPEN')+'</small><h3>'+r.name+'</h3><p>'+r.region+' · '+(r.length/1000).toFixed(1)+' km<br>Qualify: top '+r.qualify+' · '+r.bonus+' CR first qualification</p><p>'+(record?'Best position '+record.rank+' / 8 · Best time '+record.time.toFixed(1)+' s':locked?'Qualify on the previous route to unlock.':'No race record yet.')+'</p><button class="primary" data-route="'+r.id+'" '+(locked?'disabled':'')+'>'+(locked?'LOCKED':'RACE THIS ROUTE')+'<span>'+(locked?'•':'→')+'</span></button></div></article>'}).join('');
  $('storageNotice').textContent=RF.persistent?'Progress is saved on this device.':'Storage unavailable. Progress will reset when you close the game.';
