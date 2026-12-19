@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#171c20">
-<title>Road Fury — Canyon Sprint</title>
-<link rel="stylesheet" href="style.css">
+<title>Road Fury — Career</title>
+<link rel="stylesheet" href="style.css?v=2.0.0">
 </head>
 <body>
 <main id="game" aria-label="Road Fury motorcycle racing game">
@@ -11,29 +11,38 @@
 <div class="vignette"></div>
 <header class="topbar">
 <div class="wordmark"><span class="bolt">↯</span> ROAD<span>FURY</span><small>ARCADE COMBAT RACING</small></div>
-<div class="tools"><button id="sound" aria-label="Toggle sound" title="Toggle sound">SOUND ON</button><button id="fullscreen" aria-label="Enter fullscreen" title="Fullscreen">⛶</button><button id="pause" aria-label="Pause game" title="Pause">Ⅱ</button></div>
+<div class="tools"><div class="wallet" id="wallet" aria-label="Career credits"><span>CR</span> <b id="credits">750</b></div><button id="sound" aria-label="Toggle sound" title="Toggle sound">SOUND ON</button><button id="fullscreen" aria-label="Enter fullscreen" title="Fullscreen">⛶</button><button id="pause" aria-label="Pause game" title="Pause">Ⅱ</button></div>
 </header>
 <section id="hud" class="hud hidden">
-<div class="race-info"><div class="label">POSITION</div><div class="position"><b id="rank">8</b><span>/ 8</span></div><div class="label">CANYON SPRINT</div><div class="progress"><i id="progress"></i></div><div id="distance" class="label">3.0 KM REMAINING</div></div>
+<div class="race-info"><div class="label">POSITION</div><div class="position"><b id="rank">8</b><span>/ 8</span></div><div class="label" id="hudRoute">REDLINE PASS</div><div class="progress"><i id="progress"></i></div><div id="distance" class="label">3.0 KM REMAINING</div></div>
 <div class="center-hud"><span id="status">GET READY</span><strong id="countdown"></strong></div>
 <div class="vitals"><label>RIDER <b id="hpText">100%</b></label><div class="meter health"><i id="hp"></i></div><label>BIKE <b id="bikeText">100%</b></label><div class="meter bike"><i id="bike"></i></div><label>NITRO <b id="nitroText">100%</b></label><div class="meter nitro"><i id="nitro"></i></div><div id="heat" class="heat"></div></div>
 <div class="speed"><span id="speed">0</span><small>KM/H</small><div class="speed-line"><i id="speedbar"></i></div></div>
 </section>
 <section id="menu" class="overlay">
 <div class="menu-panel">
-<p class="eyebrow"><span></span> CANYON SPRINT / 01</p>
+<p class="eyebrow"><span></span> CAREER MODE</p>
 <h1>ROAD<br><em>FURY</em></h1>
 <p class="description">Outride the pack. Fight for position. Own the canyon.</p>
-<div class="race-spec"><div><small>ROUTE</small><b>Redline Pass</b></div><div><small>DISTANCE</small><b>3.0 km</b></div><div><small>RIVALS</small><b>07</b></div></div>
-<button class="primary" id="start">START RACE <span>→</span></button>
+<div class="race-spec"><div><small>ROUTE</small><b id="menuRoute">Redline Pass</b></div><div><small>DISTANCE</small><b id="menuDistance">3.0 km</b></div><div><small>RIVALS</small><b>07</b></div></div>
+<button class="primary" id="start">START RACE <span>→</span></button><div class="menu-actions"><button id="openGarage" class="secondary">GARAGE <span id="menuBike">Drifter 400</span></button><button id="openCareer" class="secondary">CAREER <span id="menuCareer">1 / 3 routes</span></button></div>
 <div class="instructions"><b>DESKTOP</b> W / ↑ throttle · S / ↓ brake · A D / ← → steer<br> Q / E strike left / right · Shift nitro · Esc pause<br><b>MOBILE</b> Use the touch controls; hold throttle to accelerate.</div>
-<p class="version">V1.0.1 · ORIGINAL ARCADE GAME</p>
+<p class="version">V2.0.0 · ORIGINAL ARCADE GAME</p>
 </div>
 <div class="menu-side"><span class="line"></span> THE ROAD IS YOUR ARENA</div>
 </section>
-<section id="results" class="overlay hidden"><div class="result-panel"><p class="eyebrow">RACE REPORT</p><h2 id="resultTitle">FINISHED</h2><p id="resultBody"></p><div class="race-spec"><div><small>POSITION</small><b id="resultRank">—</b></div><div><small>TIME</small><b id="resultTime">—</b></div><div><small>TAKEDOWNS</small><b id="resultHits">—</b></div></div><button id="retry" class="primary">RACE AGAIN <span>→</span></button><button id="home" class="secondary">BACK TO MENU</button></div></section>
+<section id="garage" class="overlay hidden screen-overlay">
+<div class="screen-panel"><div class="screen-heading"><div><p class="eyebrow">YOUR WORKSHOP</p><h2>GARAGE</h2></div><button class="back" id="garageBack">← MENU</button></div>
+<div class="garage-layout"><div><div id="bikeList" class="bike-grid"></div><p id="garageNotice" class="notice" aria-live="polite"></p></div>
+<div id="bikeDetail" class="detail-panel"></div></div></div></section>
+<section id="career" class="overlay hidden screen-overlay">
+<div class="screen-panel"><div class="screen-heading"><div><p class="eyebrow">THE FURY CIRCUIT</p><h2>CAREER</h2></div><button id="careerBack" class="back">← MENU</button></div>
+<div class="career-stats"><div><small>RACES</small><b id="careerRaces">0</b></div><div><small>WINS</small><b id="careerWins">0</b></div><div><small>TAKEDOWNS</small><b id="careerHits">0</b></div><div><small>SECTOR</small><b id="careerSector">1 / 3</b></div></div>
+<div id="routeList" class="route-grid"></div><p id="storageNotice" class="notice" aria-live="polite"></p></div></section>
+<section id="results" class="overlay hidden"><div class="result-panel"><p class="eyebrow">RACE REPORT</p><h2 id="resultTitle">FINISHED</h2><p id="resultBody"></p><div class="race-spec"><div><small>POSITION</small><b id="resultRank">—</b></div><div><small>TIME</small><b id="resultTime">—</b></div><div><small>TAKEDOWNS</small><b id="resultHits">—</b></div></div><div class="reward-panel"><span>RACE REWARD</span><strong id="resultReward">+ 0 CR</strong><p id="rewardBreakdown"></p><p id="rewardUnlock"></p></div><button id="retry" class="primary">RACE AGAIN <span>→</span></button><div class="menu-actions"><button id="resultGarage" class="secondary">GARAGE</button><button id="resultCareer" class="secondary">CAREER</button></div><button id="home" class="secondary">BACK TO MENU</button></div></section>
 <section id="paused" class="overlay hidden"><div class="result-panel"><p class="eyebrow">RACE PAUSED</p><h2>TAKE A<br>BREATHER.</h2><button class="primary" id="resume">RESUME <span>→</span></button><button class="secondary" id="quit">BACK TO MENU</button></div></section>
 <div id="touch" class="touch hidden"><div class="control-group steer"><button data-key="left" aria-label="Steer left">◀</button><button data-key="right" aria-label="Steer right">▶</button></div><div class="control-group attacks"><button data-key="hitL" aria-label="Strike left">L<span>STRIKE</span></button><button data-key="hitR" aria-label="Strike right">R<span>STRIKE</span></button><button data-key="nitro" aria-label="Nitro">⚡<span>BOOST</span></button></div><div class="control-group pedals"><button data-key="brake" aria-label="Brake">BRAKE</button><button data-key="gas" aria-label="Throttle">GAS</button></div></div>
 </main>
-<script src="game.js?v=1.0.1"></script>
+<script src="career.js?v=2.0.0"></script>
+<script src="game.js?v=2.0.0"></script>
 </body></html>

@@ -1,9 +1,9 @@
-# Road Fury — Canyon Sprint (v1.0)
+# Road Fury — Career (v2.0.0)
 
-Original browser-based arcade motorcycle combat racer. No downloads, dependencies, external art, accounts or server required.
+Original browser-based arcade motorcycle combat racer. No downloads, external dependencies, accounts, or server required.
 
 ## Play
-Open index.html, or serve this directory using any static server. GitHub Pages: Settings → Pages → Deploy from a branch → main / (root) → Save.
+Open `index.html` in a browser, or serve the repository using any static server. The GitHub Pages demo is [Road Fury](https://maneeshnandan.github.io/road-fury/).
 
 | Action | Keyboard | Touch |
 |---|---|---|
@@ -14,6 +14,16 @@ Open index.html, or serve this directory using any static server. GitHub Pages: 
 | Boost | Shift / Space | Boost |
 | Pause | Escape | Pause |
 
-Hold throttle. Match a rival's speed, move beside them, and strike toward their side. Watch oncoming traffic and damage. Boost consumes nitro, which gradually refills. High speed and strikes build police heat. The first rider to complete 3 km wins; the finish report shows rank, time and takedowns.
+Hold throttle. Match a rival's speed, move beside them, and strike toward their side. Watch oncoming traffic and damage. Boost consumes nitro, which gradually refills. High speed and strikes build police heat.
 
-V1 uses a custom canvas perspective renderer with procedural canyon scenery, stylized motorcycle art, arcade physics, AI rivals, traffic, police pursuit, mobile touch controls, and synthesized engine/impact audio. The game is single-player; multiplayer, garage, and career mode are not included yet.
+## Version 2 — Career and garage
+
+- Four motorcycles, each with different speed, acceleration, handling, durability and visual styling.
+- Earn credits by finishing races, placing well, taking down rivals, keeping your bike intact and qualifying for the first time.
+- Buy motorcycles and equip your chosen ride. Upgrade the engine, tyres and frame up to three times per bike.
+- Three different stages: Redline Pass (3 km), Copper Ridge (4.2 km) and Nightfall Highway (5.5 km). Qualify on one route to unlock the next.
+- Starting balance: 750 credits. Your purchases, upgrades, race records, stage unlocks and selected bike are saved locally in browser storage.
+- Failed races award no credits. Qualification bonuses are one-time per route, but regular race rewards may be earned repeatedly.
+- Updated scenery, visible finish line, bike silhouettes and performance-based physics.
+
+This is a dependency-free canvas-based pseudo-3D **single-player** arcade game; career data is local to your browser, not a shared leaderboard or account. iOS may not support the browser fullscreen API. The game has original artwork and synthesized audio.

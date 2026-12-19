@@ -1,0 +1,33 @@
+const fs=require('fs'),path=require('path'),vm=require('vm'),assert=require('node:assert/strict');
+const root=path.join(__dirname,'..'),storage=new Map();
+const ctx=new Proxy({}, {get(o,k){if(k==='createLinearGradient'||k==='createRadialGradient')return ()=>({addColorStop(){}});return o[k]||(()=>{})},set(o,k,v){o[k]=v;return true}});
+function boot(){
+ const map={};function el(id){return map[id]??=({classList:{toggle(){},remove(){}},style:{},textContent:'',innerHTML:'',clientWidth:1440,clientHeight:900,getContext:()=>ctx,addEventListener(){}})}
+ const sandbox={console,Math,performance:{now:()=>0},innerWidth:1440,innerHeight:900,devicePixelRatio:1,document:{getElementById:el,querySelectorAll:()=>[],addEventListener(){}},window:{},localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},addEventListener(){},requestAnimationFrame(){}};
+ vm.createContext(sandbox);
+ for(const file of ['career.js','game.js'])vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),sandbox);
+ return code=>vm.runInContext(code,sandbox);
+}
+let run=boot();
+assert.equal(run('RF.profile.cash'),750);assert.equal(run("RF.selectRoute('copper')"),false);assert.equal(run("RF.purchase('spectre').ok"),false);assert.equal(run("RF.profile.cash"),750);
+assert.equal(run("RF.upgrade('drifter','engine').ok"),true);assert.equal(run('RF.profile.cash'),300);assert.equal(run('RF.stats().speed'),196);
+run("openGarage();render();openCareer();render();home();start();for(let i=0;i<190;i++)update(1/60);keys.gas=true;for(let i=0;i<240;i++)update(1/60);hud();render()");
+assert(run('state.speed')>100);assert(run('state.z')>50);assert.equal(run('state.machine.speed'),196);
+run("let pre=state.x; keys.right=true;for(let i=0;i<20;i++)update(1/60);delete keys.right");assert(run('state.x>pre'));
+run("state.rivals[0].z=state.z+8;state.rivals[0].x=state.x-1;state.rivals[0].health=100;state.attackCooldown=0;strike(-1)");assert.equal(run('state.rivals[0].health'),63);
+run("state.attackCooldown=0;state.rivals[0].health=30;strike(-1)");assert.equal(run('state.takedowns'),1);
+run("state.collision=0;let orig=state.hp;hurt(10,20,.5,'TEST')");assert(run('state.hp===orig-10'));
+run("state.heat=60;update(.01)");assert(run('!!state.police'));
+run("state.nitro=100;state.speed=150;keys.nitro=true;update(.05)");assert(run('state.nitro<100'));
+run("togglePause()");assert.equal(run('mode'),'paused');run("togglePause()");assert.equal(run('mode'),'race');
+run("state.z=state.route.length;state.rank=1;state.time=80;state.bike=95;finish(false)");assert.equal(run('mode'),'result');assert.equal(run('RF.profile.unlocked'),1);assert.equal(run('RF.profile.wins'),1);assert(run('RF.profile.cash>1800'));
+const count=run('RF.profile.races');run('finish(false)');assert.equal(run('RF.profile.races'),count);
+assert.equal(run("RF.purchase('viper').ok"),true);assert.equal(run('RF.profile.bike'),'viper');const cash=run('RF.profile.cash');run("RF.purchase('viper')");assert.equal(run('RF.profile.cash'),cash);
+assert.equal(run("RF.selectRoute('copper')"),true);run("start();render()");assert.equal(run('state.machine.speed'),207);assert.equal(run('state.route.length'),4200);assert.equal(run('state.cars.length'),15);
+run("state.countdown=0;state.hp=0;update(.01)");assert.equal(run('mode'),'result');assert.equal(run('RF.profile.cash'),cash);
+run("RF.complete({routeId:'copper',rank:2,time:120,takedowns:2,condition:90,failed:false})");assert.equal(run('RF.profile.unlocked'),2);assert.equal(run("RF.selectRoute('nightfall')"),true);
+const bonus=run("RF.complete({routeId:'copper',rank:3,time:125,takedowns:0,condition:90,failed:false}).bonus");assert.equal(bonus,0);
+run("home();render();start();state.z=state.route.length-35;render()");assert.equal(run('state.route.theme'),'night');
+const finalCash=run('RF.profile.cash');run=boot();assert.equal(run('RF.profile.cash'),finalCash);assert.equal(run('RF.profile.bike'),'viper');assert.equal(run('RF.profile.route'),'nightfall');
+assert.equal(run("RF.levels('drifter').engine"),1);assert.equal(run('RF.profile.unlocked'),2);
+console.log('PASS: garage, purchases, upgrades, affordability, race physics, combat, pursuit, pause, rewards, qualification, one-time bonus, three routes, DNF, persistence and render calls.');
