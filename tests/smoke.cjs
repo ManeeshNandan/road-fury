@@ -2,8 +2,12 @@ const fs=require('fs'),path=require('path'),vm=require('vm'),assert=require('nod
 const root=path.join(__dirname,'..'),storage=new Map();
 const ctx=new Proxy({}, {get(o,k){if(k==='createLinearGradient'||k==='createRadialGradient')return ()=>({addColorStop(){}});return o[k]||(()=>{})},set(o,k,v){o[k]=v;return true}});
 function boot(){
- const map={};function el(id){return map[id]??=({classList:{toggle(){},remove(){}},style:{},textContent:'',innerHTML:'',clientWidth:1440,clientHeight:900,getContext:()=>ctx,addEventListener(){}})}
- const sandbox={console,Math,performance:{now:()=>0},innerWidth:1440,innerHeight:900,devicePixelRatio:1,document:{getElementById:el,querySelectorAll:()=>[],addEventListener(){}},window:{},localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},addEventListener(){},requestAnimationFrame(){}};
+ const map={},docEvents={},winEvents={},buttons={};function el(id){return map[id]??=({classList:{toggle(){},remove(){}},style:{},textContent:'',innerHTML:'',clientWidth:1440,clientHeight:900,getContext:()=>ctx,addEventListener(){}})}
+ const touchKeys=['left','right','gas','brake','hitL','hitR','nitro'];
+ const surface={closest:s=>s==='#game'?surface:null};
+ for(const [i,key] of touchKeys.entries()){let button={dataset:{key},active:false,classList:{toggle(k,v){button.active=v}},addEventListener(){},closest:s=>s==='[data-key]'?button:s==='#game'?surface:null};buttons[i+1]=button}
+ const selection={rangeCount:1,isCollapsed:false,removeAllRanges(){this.rangeCount=0;this.isCollapsed=true}};
+ const sandbox={console,Math,performance:{now:()=>0},innerWidth:1440,innerHeight:900,devicePixelRatio:1,document:{getElementById:el,querySelectorAll:s=>s==='[data-key]'?Object.values(buttons):[],elementFromPoint:x=>buttons[x]||surface,addEventListener(name,fn){docEvents[name]=fn}},window:{getSelection:()=>selection},localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},addEventListener(name,fn){winEvents[name]=fn},requestAnimationFrame(){},docEvents,winEvents,buttons,surface,selection};
  vm.createContext(sandbox);
  for(const file of ['career.js','game.js'])vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),sandbox);
  return code=>vm.runInContext(code,sandbox);
@@ -44,4 +48,23 @@ for(const z of [0,85,200,720,1440,2500,4200]){
 run("W=390;H=844;render()");
 assert(run("Math.abs(roadPoint(state.z+CHASE_DISTANCE,state.x)[0]-W/2)<1e-7"));
 console.log('PASS: centered rear camera on road curves, lane changes, and narrow viewports.');
+// Mobile event regression: simultaneous touch inputs, drag outside, lift/cancel,
+ // target changes, selection prevention and clearing stale state on pagehide.
+run("home();start(); const touch=(id,x)=>({identifier:id,clientX:x,clientY:1,target:buttons[x]||surface});const event=(changed,all,target=surface)=>({changedTouches:changed,touches:all,target,cancelable:true,prevented:false,preventDefault(){this.prevented=true}});let a=touch(11,1),b=touch(22,3),c=touch(33,7);let ev=event([a,b,c],[a,b,c],buttons[1]);docEvents.touchstart(ev)");
+assert(run("ev.prevented&&input('left')&&input('gas')&&input('nitro')&&buttons[1].active&&buttons[3].active&&buttons[7].active"));
+run("a=touch(11,0);docEvents.touchmove(event([a],[a,b,c]));");
+assert(run("!input('left')&&input('gas')&&input('nitro')&&!buttons[1].active"));
+run("docEvents.touchend(event([b],[a,c],buttons[3]));");
+assert(run("!input('gas')&&input('nitro')"));
+run("docEvents.touchcancel(event([c],[a],buttons[7]));");
+assert(run("!input('nitro')&&touches.size===0"));
+run("a=touch(11,2);docEvents.touchmove(event([a],[a]));");
+assert(run("input('right')"));
+run("winEvents.pagehide();");
+assert(run("touches.size===0&&!buttons[2].active&&touchOwners.size===0"));
+run("let sel=event([],[],surface);docEvents.selectstart(sel);");
+assert(run("sel.prevented&&selection.rangeCount===0"));
+run("let log=[];let originalRock=mountainProp,originalBike=bikeDraw;mountainProp=(...args)=>{log.push('rock');originalRock(...args)};bikeDraw=(o,p)=>{log.push(p?'player':'rival');originalBike(o,p)};state.x=-6.7;state.z=20;render()");
+assert(run("log.includes('rock')&&log.at(-1)==='player'"));
+console.log('PASS: iOS-style multi-touch, release/cancel, drag off buttons, selection blocking, pagehide cleanup and rider rendering order.');
 console.log('PASS: garage, purchases, upgrades, affordability, race physics, combat, pursuit, pause, rewards, qualification, one-time bonus, three routes, DNF, persistence and render calls.');

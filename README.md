@@ -1,4 +1,4 @@
-# Road Fury — Career (v2.0.1)
+# Road Fury — Career (v2.0.2)
 
 Original browser-based arcade motorcycle combat racer. No downloads, external dependencies, accounts, or server required.
 
@@ -28,3 +28,4 @@ Hold throttle. Match a rival's speed, move beside them, and strike toward their 
 - Centered rear chase camera follows the road tangent in both race and menu, with rear-view helmet artwork.
 
 This is a dependency-free canvas-based pseudo-3D **single-player** arcade game; career data is local to your browser, not a shared leaderboard or account. iOS may not support the browser fullscreen API. The game has original artwork and synthesized audio.
+Mobile update: iOS HUD text selection and touch callouts are suppressed during play; multi-touch inputs release when a finger lifts, cancels or slides away. Roadside scenery is kept clear of the rideable shoulder and the rider is always rendered above foreground props.
