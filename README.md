@@ -1,4 +1,4 @@
-# Road Fury — Combat & Career (v3.1.0)
+# Road Fury — Combat & Career (v3.2.0)
 
 Original browser-based arcade motorcycle combat racer. No downloads, external dependencies, accounts, or server required.
 
@@ -16,6 +16,12 @@ Open `index.html` in a browser, or serve the repository using any static server.
 | Pause | Escape | Pause |
 
 Hold throttle. Match a rival's speed, move beside them, and strike toward their side. Watch oncoming traffic and damage. Boost consumes nitro, which gradually refills. High speed and strikes build police heat.
+
+## Version 3.2 — Road radar and challenges
+
+- A road-relative radar shows cars, oncoming traffic, racers and police within 100 m ahead and 42 m behind. A white arrow represents your bike. Collision/closing alerts use relative position, lateral gap and speed; the radar is an approximate race aid, not a guarantee of a clear path.
+- One bonus challenge rotates each race attempt: reach 170 km/h (120 CR), land three strikes (160 CR), or finish without a major crash (180 CR). The objective and live progress appear under the race position; bonus credits are paid only after a completed race with a satisfied objective.
+- Career tracks completed challenges; existing saves, race records, healing and garage upgrades are preserved.
 
 ## Version 3.1 — Automatic recovery
 

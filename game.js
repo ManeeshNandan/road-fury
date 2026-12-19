@@ -94,7 +94,7 @@ function makeRival(i,route){const profile=RIVAL_PROFILES[i];return {type:'rival'
 function traffic(z){let lane=Math.floor(rand(0,4));return {type:'car',x:lanes[lane],z,speed:lane<2?-rand(58,102):rand(64,109),color:choose(['#d1d4ca','#607481','#a35842','#795f4d','#426e85','#9d9c83']),width:rand(1.65,2.05)}}
 // Recover gradually after three seconds without taking any fresh damage.
 const RECOVERY={delay:3,riderRate:8,bikeRate:6};
-function newState(){const route=RF.route(),machine=RF.stats();return {route,machine,z:0,x:2.4,vx:0,speed:0,hp:100,bike:100,lastDamage:-Infinity,healing:false,repairing:false,healedHP:0,repairedBike:0,nitro:100,heat:0,time:0,countdown:3,rank:8,takedowns:0,collision:0,attack:0,attackDir:0,attackCooldown:0,attackType:'punch',technique:'punch',hits:0,combo:0,comboTimer:0,bestCombo:0,crashTimer:0,crashDuration:1.45,crashDir:1,crashes:0,pulse:0,flash:0,shake:0,notice:'',noticeTime:0,enemyTimer:0,police:null,rivals:Array.from({length:7},(_,i)=>makeRival(i,route)),cars:Array.from({length:route.traffic},(_,i)=>traffic(140+i*51)),particles:[]}}
+function newState(){const route=RF.route(),machine=RF.stats();return {route,machine,challenge:RF.challenge(),peakSpeed:0,radarLastDraw:-Infinity,z:0,x:2.4,vx:0,speed:0,hp:100,bike:100,lastDamage:-Infinity,healing:false,repairing:false,healedHP:0,repairedBike:0,nitro:100,heat:0,time:0,countdown:3,rank:8,takedowns:0,collision:0,attack:0,attackDir:0,attackCooldown:0,attackType:'punch',technique:'punch',hits:0,combo:0,comboTimer:0,bestCombo:0,crashTimer:0,crashDuration:1.45,crashDir:1,crashes:0,pulse:0,flash:0,shake:0,notice:'',noticeTime:0,enemyTimer:0,police:null,rivals:Array.from({length:7},(_,i)=>makeRival(i,route)),cars:Array.from({length:route.traffic},(_,i)=>traffic(140+i*51)),particles:[]}}
 state=newState();
 function section(name){gameRoot.classList.toggle('playing',mode==='race');$('pause').disabled=!['race','paused'].includes(mode);['menu','results','paused','garage','career'].forEach(n=>$(n).classList.toggle('hidden',n!==name));$('hud').classList.toggle('hidden',isMenu());$('touch').classList.toggle('hidden',mode!=='race');$('wallet').classList.toggle('hidden',mode==='race'||mode==='paused');refreshMenu()}
 function start(){clearInput();state=newState();mode='race';section('');updateTechnique();audioInit();$('hudRoute').textContent=state.route.name.toUpperCase();flash(state.route.name.toUpperCase(),1.3);hud()}
@@ -106,13 +106,14 @@ function toggleTechnique(){if(mode==='race'){state.technique=state.technique==='
 $('moveToggle').onclick=toggleTechnique;
 $('moveToggle').addEventListener('touchstart',e=>{if(mode==='race'){e.preventDefault();toggleTechnique()}},{passive:false});
 function flash(msg,d=1.6){state.notice=msg;state.noticeTime=d}
-function finish(failed=false){if(mode!=='race')return;mode='result';clearInput();const reward=RF.complete({routeId:state.route.id,rank:state.rank,time:state.time,takedowns:state.takedowns,condition:state.bike,failed,bestCombo:state.bestCombo});section('results');
+function finish(failed=false){if(mode!=='race')return;mode='result';clearInput();const reward=RF.complete({routeId:state.route.id,rank:state.rank,time:state.time,takedowns:state.takedowns,condition:state.bike,failed,bestCombo:state.bestCombo,challengeId:state.challenge.id,peakSpeed:state.peakSpeed,hits:state.hits,crashes:state.crashes});section('results');
  $('resultTitle').textContent=failed?'RIDE OVER':state.rank===1?'RACE WINNER':'RACE FINISHED';$('resultBody').textContent=failed?'Your rider or bike took too much damage. Try another run.':state.rank===1?'First across the finish line.':'You made it through '+state.route.name+'.';
  $('resultRank').textContent=state.rank+' / 8';$('resultTime').textContent=state.time.toFixed(1)+' s';$('resultHits').textContent=state.takedowns;
  $('combatReport').textContent=state.hits+' successful strikes · Best combo ×'+state.bestCombo+' · '+state.crashes+' crashes';
+ $('challengeReport').textContent=reward.challenge?'CHALLENGE COMPLETE · +'+reward.challenge+' CR':failed?'CHALLENGE NOT AWARDED · DNF':'CHALLENGE MISSED · '+state.challenge.label.toUpperCase();$('challengeReport').classList.toggle('completed',!!reward.challenge);
  $('recoveryReport').textContent=state.healedHP>0||state.repairedBike>0?'Auto recovery: +'+Math.round(state.healedHP)+' rider / +'+Math.round(state.repairedBike)+' bike points':'';
  $('resultReward').textContent='+ '+reward.total.toLocaleString()+' CR';
- $('rewardBreakdown').textContent=failed?'No race rewards for a DNF.':'Prize '+reward.prize+' · Combat '+reward.combat+' · Condition '+reward.condition+(reward.bonus?' · Qualification '+reward.bonus:'')+(reward.combo?' · Combo '+reward.combo:'');
+ $('rewardBreakdown').textContent=failed?'No race rewards for a DNF.':'Prize '+reward.prize+' · Combat '+reward.combat+' · Condition '+reward.condition+(reward.bonus?' · Qualification '+reward.bonus:'')+(reward.combo?' · Combo '+reward.combo:'')+(reward.challenge?' · Challenge '+reward.challenge:'');
  $('rewardUnlock').textContent=reward.unlocked?'NEW ROUTE UNLOCKED — open Career to race it.':reward.qualified?'Route qualified.':failed?'':'Finish in the top '+state.route.qualify+' to qualify.';
  if(!RF.persistent)$('rewardUnlock').textContent+=' Progress is not saved in this browser.';
 }
@@ -182,7 +183,7 @@ function update(dt){const s=state;
  const recovering=s.crashTimer>0;if(recovering){s.crashTimer=Math.max(0,s.crashTimer-dt);s.collision=Math.max(s.collision,.3);s.speed=Math.max(0,s.speed-48*dt);s.vx=0;if(!s.crashTimer)flash('BACK ON THE BIKE',.9)}
  const boosting=!recovering&&input('nitro')&&s.nitro>0&&s.speed>28&&input('gas'),max=(s.machine.speed+(boosting?48:0))*(.72+.28*s.bike/100);
  if(recovering){}else if(input('brake'))s.speed-=118*dt;else if(input('gas'))s.speed+= (s.machine.accel+(boosting?27:0))*(1-.42*s.speed/(s.machine.speed+50))*dt;else s.speed-=18*dt;
- if(boosting)s.nitro-=24*dt;else s.nitro+=2.5*dt;s.nitro=clamp(s.nitro,0,100);s.speed=clamp(s.speed,0,s.machine.speed+48);if(s.speed>max)s.speed=Math.max(max,s.speed-80*dt);
+ if(boosting)s.nitro-=24*dt;else s.nitro+=2.5*dt;s.nitro=clamp(s.nitro,0,100);s.speed=clamp(s.speed,0,s.machine.speed+48);if(s.speed>max)s.speed=Math.max(max,s.speed-80*dt);s.peakSpeed=Math.max(s.peakSpeed,s.speed);
  let steer=recovering?0:(input('right')?1:0)-(input('left')?1:0);let desired=steer*(1.4+3.8*s.speed/200)*s.machine.handling;
  s.vx=lerp(s.vx,desired,Math.min(1,dt*8));s.x=clamp(s.x+s.vx*dt,-6.7,6.7);
  if(Math.abs(s.x)>5.4){s.speed=Math.max(0,s.speed-49*dt);if(s.speed>40){s.bike=clamp(s.bike-2.8*dt,0,100);registerDamage(s);flash('SOFT SHOULDER',.25)}}
@@ -199,11 +200,50 @@ function update(dt){const s=state;
  recoverVitals(s,dt);
  if(s.z+8>=s.route.length)finish();
 }
+// Short-range road-relative radar: 100 m ahead, 42 m behind.
+function radarContacts(s){
+ const playerZ=s.z+8;
+ return [...s.cars,...s.rivals,...(s.police?[s.police]:[])].filter(o=>(o.health===undefined||o.health>0)&&o.z-playerZ>=-42&&o.z-playerZ<=100).map(o=>({type:o.type,x:o.x,dz:o.z-playerZ,speed:o.speed,width:o.width||.8,name:o.name}));
+}
+function radarThreat(s,contacts=radarContacts(s)){
+ const threats=[];
+ for(const o of contacts){
+  const ahead=o.dz>0,closing=(ahead?s.speed-o.speed:o.speed-s.speed)/3.6;
+  if(closing<=0||Math.abs(o.x-s.x)>(o.type==='car'?o.width*.5+.65:1.65))continue;
+  const time=Math.abs(o.dz)/closing;if(time>2.8)continue;
+  const label=o.type==='police'?'POLICE '+(ahead?'AHEAD':'BEHIND'):o.type==='car'?(o.speed<0&&ahead?'ONCOMING CAR':ahead?'TRAFFIC AHEAD':'CAR BEHIND'):(ahead?'RIVAL AHEAD':'RIVAL BEHIND');
+  threats.push({label,time});
+ }
+ threats.sort((a,b)=>a.time-b.time);return threats[0]||null;
+}
+function drawRadar(s,contacts){
+ const cv=$('radarCanvas'),ctx=cv.getContext('2d'),w=160,h=100,px=x=>80+x*9.7,py=dz=>66-dz*(dz>=0?.57:.7);
+ ctx.clearRect(0,0,w,h);ctx.fillStyle='#101c25';ctx.fillRect(0,0,w,h);ctx.fillStyle='#26343d';ctx.fillRect(px(-5.4),0,10.8*9.7,h);
+ for(const lane of [-5.4,-2.7,0,2.7,5.4]){ctx.strokeStyle=lane===0?'#ad9361':'#7b8d944d';ctx.lineWidth=lane===0?1.5:1;ctx.setLineDash(lane===0||Math.abs(lane)===5.4?[]:[4,4]);ctx.beginPath();ctx.moveTo(px(lane),0);ctx.lineTo(px(lane),h);ctx.stroke()}ctx.setLineDash([]);
+ ctx.fillStyle='#b8c1bf';ctx.font='8px Arial';ctx.textAlign='left';ctx.fillText('AHEAD',3,9);ctx.fillText('REAR',3,96);
+ for(const o of contacts){const x=px(clamp(o.x,-6.7,6.7)),y=py(o.dz);if(o.type==='car'){
+  ctx.fillStyle=o.speed<0?'#fa806b':'#ffbf75';ctx.fillRect(x-3,y-4,6,8);if(o.speed<0){ctx.fillStyle='#101c25';ctx.fillRect(x-2,y+2,4,1)}
+ }else{ctx.fillStyle=o.type==='police'?'#b39bff':'#63c8e7';ctx.beginPath();ctx.arc(x,y,3.3,0,Math.PI*2);ctx.fill()}}
+ // The player is white and stays at their actual lane, not at the center.
+ let x=px(s.x),y=py(0);ctx.fillStyle='#fff3df';ctx.strokeStyle='#101c25';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(x,y-6);ctx.lineTo(x+5,y+5);ctx.lineTo(x,y+2);ctx.lineTo(x-5,y+5);ctx.closePath();ctx.fill();ctx.stroke();
+}
+function updateChallengeHUD(s){
+ const c=s.challenge,met=RF.challengeMet(c,s),failed=c.id==='clean'&&s.crashes>0;
+ $('challengeTitle').textContent=c.label;
+ $('challengeReward').textContent='+'+c.reward+' CR';
+ $('challengeProgress').textContent=c.id==='speed'?Math.min(c.target,Math.floor(s.peakSpeed))+' / '+c.target+' km/h':c.id==='combat'?Math.min(c.target,s.hits)+' / '+c.target+' hits':failed?'CRASH DETECTED':'NO MAJOR CRASHES';
+ $('challengeProgress').classList.toggle('met',met&&c.id!=='clean');$('challengeProgress').classList.toggle('failed',failed);
+}
 function hud(){const s=state;$('rank').textContent=s.rank;$('distance').textContent=(Math.max(0,s.route.length-s.z-8)/1000).toFixed(2)+' KM LEFT';$('progress').style.width=clamp((s.z+8)/s.route.length*100,0,100)+'%';$('speed').textContent=Math.round(s.speed);$('speedbar').style.width=s.speed/(s.machine.speed+48)*100+'%';for(const [id,n] of [['hp',s.hp],['bike',s.bike],['nitro',s.nitro]]){$(id).style.width=n+'%';$(id+'Text').textContent=Math.round(n)+'%'}$('heat').textContent=s.police?'⚠ POLICE PURSUIT':s.heat>28?'HEAT '+Math.round(s.heat)+'%':'';$('countdown').textContent=s.countdown>0?Math.ceil(s.countdown):'';$('status').textContent=s.noticeTime>0?s.notice:s.countdown>0?'GET READY':s.route.name.toUpperCase();
  const damaged=s.hp<100||s.bike<100,wait=Math.max(0,RECOVERY.delay-(s.time-s.lastDamage));
  $('autoRecovery').textContent=!damaged||s.countdown>0?'':s.crashTimer>0?'RECOVERING FROM CRASH':wait>0?'AUTO HEAL IN '+Math.ceil(wait)+'s':s.healing&&s.repairing?'HEALING + REPAIRING':s.healing?'RIDER HEALING':s.repairing?'BIKE REPAIRING':'AUTO RECOVERY';
  $('autoRecovery').classList.toggle('active',s.healing||s.repairing);
  $('hp').classList.toggle('regenerating',s.healing);$('bike').classList.toggle('regenerating',s.repairing);
+ const contacts=radarContacts(s),threat=s.countdown>0?null:radarThreat(s,contacts);
+ $('radarWarning').textContent=threat?threat.label:'NO NEAR THREAT';
+ $('radarWarning').classList.toggle('warning',!!threat);
+ if(worldTime-s.radarLastDraw>=.09){drawRadar(s,contacts);s.radarLastDraw=worldTime}
+ updateChallengeHUD(s);
  $('combatIndicator').classList.toggle('hidden',s.countdown>0);const move=MOVES[s.attackCooldown>0?s.attackType:s.technique],ready=clamp(1-s.attackCooldown/move.cooldown,0,1);
  $('combatReady').textContent=s.crashTimer>0?'RECOVERING':s.attackCooldown>0?s.attackType.toUpperCase()+' COOLDOWN':attackTarget(-1,s.technique)?'TARGET LEFT':attackTarget(1,s.technique)?'TARGET RIGHT':s.technique.toUpperCase()+' READY';
  $('combatIndicator').classList.toggle('target',s.crashTimer===0&&s.attackCooldown===0&&!!(attackTarget(-1,s.technique)||attackTarget(1,s.technique)));$('combatIndicator').classList.toggle('cooling',s.crashTimer>0||s.attackCooldown>0);
@@ -309,7 +349,7 @@ function renderGarage(message=''){
 }
 function renderCareer(){
  refreshMenu();const p=RF.profile;
- $('careerCombo').textContent=p.bestCombo?'×'+p.bestCombo:'—';$('rivalRoster').innerHTML=RIVAL_PROFILES.map((r,i)=>'<div class="rival-card"><i style="background:'+colors[i]+'"></i><div><strong>'+r.name+'</strong><small>'+r.style+'</small></div></div>').join('');
+ $('careerCombo').textContent=p.bestCombo?'×'+p.bestCombo:'—';$('careerChallenges').textContent=p.challengeWins;$('rivalRoster').innerHTML=RIVAL_PROFILES.map((r,i)=>'<div class="rival-card"><i style="background:'+colors[i]+'"></i><div><strong>'+r.name+'</strong><small>'+r.style+'</small></div></div>').join('');
  $('careerRaces').textContent=p.races;$('careerWins').textContent=p.wins;$('careerHits').textContent=p.takedowns;$('careerSector').textContent=(p.unlocked+1)+' / '+RF.routes.length;
  $('routeList').innerHTML=RF.routes.map((r,i)=>{const locked=i>p.unlocked,record=p.records[r.id],selected=p.route===r.id;return '<article class="route-card '+(locked?'locked':'')+' '+(selected?'active-route':'')+'"><div class="route-scenery '+r.theme+'" aria-hidden="true"></div><div class="route-card-content"><small>ROUTE 0'+(i+1)+' · '+(locked?'LOCKED':record?.qualified?'QUALIFIED':selected?'SELECTED':'OPEN')+'</small><h3>'+r.name+'</h3><p>'+r.region+' · '+(r.length/1000).toFixed(1)+' km<br>Qualify: top '+r.qualify+' · '+r.bonus+' CR first qualification</p><p>'+(record?'Best position '+record.rank+' / 8 · Best time '+record.time.toFixed(1)+' s':locked?'Qualify on the previous route to unlock.':'No race record yet.')+'</p><button class="primary" data-route="'+r.id+'" '+(locked?'disabled':'')+'>'+(locked?'LOCKED':'RACE THIS ROUTE')+'<span>'+(locked?'•':'→')+'</span></button></div></article>'}).join('');
  $('storageNotice').textContent=RF.persistent?'Progress is saved on this device.':'Storage unavailable. Progress will reset when you close the game.';

@@ -113,3 +113,38 @@ assert(run("mode==='result'&&state.hp===0"));
 run("start();let assertReset=state.hp===100&&state.bike===100&&state.healedHP===0&&state.repairedBike===0&&state.lastDamage===-Infinity");
 assert(run('assertReset'));
 console.log('PASS: delayed healing and repair, exact rates, damage reset, pause, 100% caps, soft shoulder damage, fatal damage, and fresh-race reset.');
+
+// V3.2 radar: distinguish nearby actors, use closing speed and lane position.
+run("home();start();state.countdown=0;state.z=100;state.x=1.35;state.speed=108;state.rivals=[];state.cars=[{type:'car',x:1.35,z:148,speed:-72,width:1.8},{type:'car',x:-4.05,z:130,speed:-90,width:1.8},{type:'car',x:1.35,z:250,speed:60,width:1.8}];state.police=null");
+assert.equal(run('radarContacts(state).length'),2);
+assert.equal(run('radarThreat(state).label'),'ONCOMING CAR');
+run("state.x=4.05");assert.equal(run('radarThreat(state)'),null);
+run("state.x=1.35;state.cars=[];state.rivals=[{type:'rival',x:1.4,z:98,speed:160,health:100},{type:'rival',x:1.4,z:95,speed:170,health:0},{type:'rival',x:1.4,z:60,speed:170,health:100}]");
+assert.equal(run('radarContacts(state).length'),1);
+assert.equal(run('radarThreat(state).label'),'RIVAL BEHIND');
+run("state.rivals[0].speed=90");assert.equal(run('radarThreat(state)'),null);
+run("state.rivals=[];state.police={type:'police',x:1.35,z:100,speed:175,health:100};hud();drawRadar(state,radarContacts(state))");
+assert.equal(run("$('radarWarning').textContent"),'POLICE BEHIND');
+
+// Rotating goals use race statistics; no payout on failure or mismatched goals.
+run("RF.profile.races=0;RF.profile.challengeWins=0;home();start()");
+assert.equal(run('state.challenge.id'),'speed');
+run("state.peakSpeed=166;hud()");assert.equal(run("$('challengeProgress').textContent"),'166 / 170 km/h');
+run("state.peakSpeed=180;hud()");assert.equal(run("$('challengeProgress').textContent"),'170 / 170 km/h');
+run("state.rank=3;state.time=100;finish(false)");assert.equal(run('RF.profile.challengeWins'),1);
+assert.equal(run("$('challengeReport').textContent"),'CHALLENGE COMPLETE · +120 CR');
+const afterSpeed=run('RF.profile.cash');run("finish(false)");assert.equal(run('RF.profile.cash'),afterSpeed);
+run("start()");assert.equal(run('state.challenge.id'),'combat');
+run("state.hits=3;state.rank=3;state.time=100;finish(false)");assert.equal(run('RF.profile.challengeWins'),2);
+assert.equal(run("$('challengeReport').textContent"),'CHALLENGE COMPLETE · +160 CR');
+run("start()");assert.equal(run('state.challenge.id'),'clean');
+run("state.crashes=1;hud()");assert.equal(run("$('challengeProgress').textContent"),'CRASH DETECTED');
+run("state.rank=3;state.time=100;finish(false)");assert.equal(run('RF.profile.challengeWins'),2);
+assert.equal(run("$('challengeReport').textContent"),'CHALLENGE MISSED · FINISH CRASH-FREE');
+run("start();state.peakSpeed=200;state.time=100;finish(true)");assert.equal(run('RF.profile.challengeWins'),2);
+assert.equal(run("$('challengeReport').textContent"),'CHALLENGE NOT AWARDED · DNF');
+assert.equal(run("RF.complete({routeId:'redline',rank:3,time:100,takedowns:0,condition:100,failed:false,challengeId:'speed',peakSpeed:220}).challenge"),0);
+assert.equal(run("RF.complete({routeId:'redline',rank:3,time:100,takedowns:0,condition:100,failed:false,challengeId:'clean',crashes:0}).challenge"),180);
+run=boot();assert.equal(run('RF.profile.challengeWins'),3);run("openCareer()");assert.equal(run("$('careerChallenges').textContent"),3);
+const oldSave=JSON.parse(storage.get('roadFuryCareerV2'));delete oldSave.challengeWins;storage.set('roadFuryCareerV2',JSON.stringify(oldSave));run=boot();assert.equal(run('RF.profile.challengeWins'),0);assert.equal(run('RF.profile.bike'),'viper');
+console.log('PASS: radar range and threat detection, rear approach, rotating challenges, progress, correct rewards, DNF, duplicate-award prevention and save migration.');
